@@ -188,6 +188,8 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::post('/campaigns/{campaign}/retry', [CampaignController::class, 'retry'])->name('campaigns.retry');
         Route::post('/campaigns/{campaign}/retarget', [CampaignController::class, 'retarget'])->name('campaigns.retarget');
 
+        Route::post('/flows/media', [FlowController::class, 'uploadMedia'])->middleware('throttle:30,1')->name('flows.media.store');
+        Route::get('/flows/media', [FlowController::class, 'showMedia'])->name('flows.media.show');
         Route::resource('flows', FlowController::class)->except('show');
         Route::post('/flows/{flow}/toggle', [FlowController::class, 'toggle'])->name('flows.toggle');
         Route::post('/flows/{flow}/duplicate', [FlowController::class, 'duplicate'])->name('flows.duplicate');

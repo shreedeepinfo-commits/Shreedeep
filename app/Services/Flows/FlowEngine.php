@@ -8,7 +8,10 @@ use App\Models\FlowSession;
 use App\Models\Message;
 use App\Models\WhatsappAccount;
 use App\Services\WhatsApp\CloudApiException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Runs chatbot flows on incoming WhatsApp messages.
@@ -83,6 +86,13 @@ class FlowEngine
         }
 
         if ($node['type'] === 'question') {
+            if (trim($text) === '') {
+                // A photo, sticker or voice note is not an answer: ask again.
+                $this->send($account, $contact, $node + ['id' => $session->current_node], 'Please type your answer.');
+                $session->save();
+
+                return true;
+            }
             $answers[$session->current_node] = $text;
             $session->answers = $answers;
             $key = $node['save_as'] ?? null;
@@ -154,7 +164,7 @@ class FlowEngine
 
                 return;
             }
-            $nodeId = $node['next'] ?? null; // plain message: continue
+            $nodeId = $node['next'] ?? null; // message, image, video or file: continue
         }
 
         $this->finish($session, $flow);
@@ -169,26 +179,33 @@ class FlowEngine
 
     private function send(WhatsappAccount $account, Contact $contact, array $node, ?string $prefix = null): void
     {
-        $text = trim(($prefix ? $prefix."\n\n" : '').$node['text']);
+        // WhatsApp refuses captions and interactive texts over 1024 characters.
+        $text = mb_substr(trim(($prefix ? $prefix."\n\n" : '').($node['text'] ?? '')), 0, $node['type'] === 'message' ? 4096 : 1024);
         $id = $node['id'] ?? 'node';
+        $type = $node['type'];
+        $isMedia = in_array($type, FlowDefinition::MEDIA_TYPES, true);
         $api = $account->api();
+        $error = null;
 
         try {
-            $result = match ($node['type']) {
-                'buttons' => $api->sendButtons($account->phone_number_id, $contact->phone, $text,
+            $result = match (true) {
+                $isMedia => $this->sendMedia($account, $contact, $node, $text),
+                $type === 'buttons' => $api->sendButtons($account->phone_number_id, $contact->phone, $text,
                     collect($node['options'])->map(fn ($o, $i) => ["{$id}:opt{$i}", $o['title']])->all()),
-                'list' => $api->sendList($account->phone_number_id, $contact->phone, $text, $node['button'] ?: 'Choose',
-                    collect($node['options'])->map(fn ($o, $i) => ["{$id}:opt{$i}", $o['title'], $o['description'] ?? null])->all()),
+                $type === 'list' => $api->sendList($account->phone_number_id, $contact->phone, $text, trim((string) ($node['button'] ?? '')) ?: 'Choose',
+                    collect($node['options'])->map(fn ($o, $i) => ["{$id}:opt{$i}", $o['title'], ($o['description'] ?? '') ?: null])->all()),
                 default => $api->sendText($account->phone_number_id, $contact->phone, $text),
             };
-        } catch (CloudApiException $e) {
-            Log::warning('Flow message failed', ['contact' => $contact->id, 'error' => $e->getMessage()]);
+        } catch (CloudApiException|ConnectionException $e) {
+            Log::warning('Flow message failed', ['contact' => $contact->id, 'step' => $id, 'error' => $e->getMessage()]);
             $result = null;
+            $error = $e->getMessage();
         }
 
-        $options = in_array($node['type'], ['buttons', 'list'], true)
+        $options = in_array($type, ['buttons', 'list'], true)
             ? "\n".collect($node['options'])->map(fn ($o) => '['.$o['title'].']')->join(' ')
             : '';
+        $media = $isMedia ? ($node['media'] ?? []) : [];
 
         Message::withoutGlobalScopes()->create([
             'workspace_id' => $account->workspace_id,
@@ -197,12 +214,50 @@ class FlowEngine
             'direction' => 'out',
             'wamid' => $result['messages'][0]['id'] ?? null,
             'phone' => $contact->phone,
-            'type' => in_array($node['type'], ['buttons', 'list'], true) ? 'interactive' : 'text',
-            'body' => $text.$options,
+            'type' => $isMedia ? $type : (in_array($type, ['buttons', 'list'], true) ? 'interactive' : 'text'),
+            'body' => $isMedia ? trim('['.$type.'] '.($text !== '' ? $text : ($media['name'] ?? ''))) : $text.$options,
+            'media_path' => $media['path'] ?? null,
+            'media_mime' => $media['mime'] ?? null,
+            'media_name' => $media['name'] ?? null,
             'status' => $result ? 'sent' : 'failed',
-            'error_message' => $result ? null : 'Flow message could not be sent',
+            'error_message' => $result ? null : mb_strimwidth('Flow message could not be sent: '.$error, 0, 250, '…'),
             'sent_at' => $result ? now() : null,
             'failed_at' => $result ? null : now(),
         ]);
+    }
+
+    /**
+     * Send an image, video or file step. The file is uploaded to Meta once per number and the
+     * media id is reused for 25 days (Meta keeps it for 30). If Meta has dropped it, upload again.
+     */
+    private function sendMedia(WhatsappAccount $account, Contact $contact, array $node, string $caption): array
+    {
+        $media = $node['media'] ?? [];
+        $path = (string) ($media['path'] ?? '');
+        $disk = Storage::disk('local');
+        if ($path === '' || ! $disk->exists($path)) {
+            throw new CloudApiException('The '.$node['type'].' file for this step is missing. Upload it again in Chatbot Builder.');
+        }
+
+        $api = $account->api();
+        $name = (string) ($media['name'] ?? basename($path));
+        $mime = (string) ($media['mime'] ?? '') ?: ($disk->mimeType($path) ?: 'application/octet-stream');
+        $key = 'flow-media:'.$account->id.':'.sha1($path);
+        $upload = fn () => $api->uploadMedia($account->phone_number_id, $disk->path($path), $mime, $name);
+        $send = fn (string $mediaId) => $api->sendMedia($account->phone_number_id, $contact->phone, $node['type'], $mediaId, $caption, $name);
+
+        $cached = Cache::get($key);
+        if ($cached) {
+            try {
+                return $send($cached);
+            } catch (CloudApiException) {
+                Cache::forget($key); // media id expired or was deleted: upload again below
+            }
+        }
+
+        $mediaId = $upload();
+        Cache::put($key, $mediaId, now()->addDays(25));
+
+        return $send($mediaId);
     }
 }
