@@ -8,10 +8,12 @@ use App\Models\AutomationEnrollment;
 use App\Models\Contact;
 use App\Models\ContactGroup;
 use App\Models\MessageTemplate;
+use App\Services\WhatsApp\MediaSender;
 use App\Support\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AutomationController extends Controller
 {
@@ -65,7 +67,7 @@ class AutomationController extends Controller
 
     public function update(Request $request, Automation $automation)
     {
-        $automation->update($this->validated($request, $automation->type));
+        $automation->update($this->validated($request, $automation->type, $automation));
 
         return redirect()->route('automations.index')->with('status', "\"{$automation->name}\" saved.");
     }
@@ -115,7 +117,7 @@ class AutomationController extends Controller
         };
     }
 
-    private function validated(Request $request, string $type): array
+    private function validated(Request $request, string $type, ?Automation $existing = null): array
     {
         $ws = app(CurrentWorkspace::class)->id();
         $template = ['required', Rule::exists('message_templates', 'id')->where('workspace_id', $ws)->where('status', 'APPROVED')];
@@ -131,7 +133,8 @@ class AutomationController extends Controller
         ];
         $prefixed = fn (string $p) => collect($vars)->mapWithKeys(fn ($r, $k) => [$p.$k => $r])->all();
 
-        $rules = ['name' => ['required', 'string', 'max:80'], 'active' => ['nullable', 'boolean']] + match ($type) {
+        $rules = ['name' => ['required', 'string', 'max:80'], 'active' => ['nullable', 'boolean'],
+            'attachment' => ['nullable', 'file'], 'remove_attachment' => ['nullable', 'boolean']] + match ($type) {
             'welcome' => ['message' => ['required', 'string', 'max:4096']],
             'away' => [
                 'message' => ['required', 'string', 'max:4096'],
@@ -168,7 +171,19 @@ class AutomationController extends Controller
         $data = $request->validate($rules, [
             'steps.*.template_id.required' => 'Choose an approved template for every step.',
             'template_id.required' => 'Choose an approved template.',
+            'attachment.file' => 'The upload failed. The file may be too large.',
         ]);
+
+        // Optional image, video or PDF sent with a welcome, away or keyword reply.
+        $media = $request->boolean('remove_attachment') ? null : ($existing?->config['media'] ?? null);
+        if (in_array($type, ['welcome', 'away', 'keyword'], true) && $request->hasFile('attachment')) {
+            $stored = MediaSender::store($request->file('attachment'), $ws);
+            if (is_string($stored)) {
+                throw ValidationException::withMessages(['attachment' => $stored]);
+            }
+            $media = $stored;
+        }
+        $withMedia = fn (array $config) => $media && in_array($type, ['welcome', 'away', 'keyword'], true) ? $config + ['media' => $media] : $config;
 
         $list = fn (?string $s) => collect(preg_split('/[,\n]+/', (string) $s))->map(fn ($w) => trim($w))->filter()->unique()->values()->all();
         $step = fn (array $s) => [
@@ -177,7 +192,7 @@ class AutomationController extends Controller
             'header_media_url' => $s['header_media_url'] ?? null,
         ];
 
-        $config = match ($type) {
+        $config = $withMedia(match ($type) {
             'welcome' => ['message' => $data['message']],
             'away' => [
                 'message' => $data['message'],
@@ -203,7 +218,7 @@ class AutomationController extends Controller
                 'yearly' => (bool) ($data['yearly'] ?? false),
                 'timezone' => $data['timezone'],
             ],
-        };
+        });
 
         return ['name' => $data['name'], 'active' => (bool) ($data['active'] ?? false), 'config' => $config];
     }

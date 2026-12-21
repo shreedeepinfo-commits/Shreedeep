@@ -8,10 +8,9 @@ use App\Models\FlowSession;
 use App\Models\Message;
 use App\Models\WhatsappAccount;
 use App\Services\WhatsApp\CloudApiException;
+use App\Services\WhatsApp\MediaSender;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Runs chatbot flows on incoming WhatsApp messages.
@@ -226,38 +225,8 @@ class FlowEngine
         ]);
     }
 
-    /**
-     * Send an image, video or file step. The file is uploaded to Meta once per number and the
-     * media id is reused for 25 days (Meta keeps it for 30). If Meta has dropped it, upload again.
-     */
     private function sendMedia(WhatsappAccount $account, Contact $contact, array $node, string $caption): array
     {
-        $media = $node['media'] ?? [];
-        $path = (string) ($media['path'] ?? '');
-        $disk = Storage::disk('local');
-        if ($path === '' || ! $disk->exists($path)) {
-            throw new CloudApiException('The '.$node['type'].' file for this step is missing. Upload it again in Chatbot Builder.');
-        }
-
-        $api = $account->api();
-        $name = (string) ($media['name'] ?? basename($path));
-        $mime = (string) ($media['mime'] ?? '') ?: ($disk->mimeType($path) ?: 'application/octet-stream');
-        $key = 'flow-media:'.$account->id.':'.sha1($path);
-        $upload = fn () => $api->uploadMedia($account->phone_number_id, $disk->path($path), $mime, $name);
-        $send = fn (string $mediaId) => $api->sendMedia($account->phone_number_id, $contact->phone, $node['type'], $mediaId, $caption, $name);
-
-        $cached = Cache::get($key);
-        if ($cached) {
-            try {
-                return $send($cached);
-            } catch (CloudApiException) {
-                Cache::forget($key); // media id expired or was deleted: upload again below
-            }
-        }
-
-        $mediaId = $upload();
-        Cache::put($key, $mediaId, now()->addDays(25));
-
-        return $send($mediaId);
+        return app(MediaSender::class)->send($account, $contact->phone, $node['type'], $node['media'] ?? [], $caption);
     }
 }

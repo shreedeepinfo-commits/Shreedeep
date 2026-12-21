@@ -7,6 +7,7 @@ use App\Models\FlowSession;
 use App\Models\WhatsappAccount;
 use App\Services\Flows\FlowDefinition;
 use App\Services\Flows\FlowStarters;
+use App\Services\WhatsApp\MediaSender;
 use App\Support\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -110,27 +111,17 @@ class FlowController extends Controller
             'file' => ['required', 'file'],
         ], ['file.required' => 'Choose a file to upload.', 'file.file' => 'The upload failed. The file may be too large.']);
 
-        $type = $request->input('type');
-        [$extensions, $maxKb] = FlowDefinition::MEDIA_RULES[$type];
+        $stored = MediaSender::store($request->file('file'), app(CurrentWorkspace::class)->id(), $request->input('type'));
+        if (is_string($stored)) {
+            return response()->json(['message' => $stored], 422);
+        }
+        ['path' => $path, 'name' => $name, 'mime' => $mime] = $stored;
         $file = $request->file('file');
-        $ext = strtolower($file->getClientOriginalExtension());
-        $label = ['image' => 'an image', 'video' => 'a video', 'document' => 'a file'][$type];
-
-        if (! in_array($ext, $extensions, true)) {
-            return response()->json(['message' => 'WhatsApp accepts only '.strtoupper(implode(', ', $extensions))." for {$label}."], 422);
-        }
-        if ($file->getSize() > $maxKb * 1024) {
-            return response()->json(['message' => ($type === 'document' ? 'File' : ucfirst($type)).' is too large for WhatsApp (max '.($maxKb / 1024).' MB).'], 422);
-        }
-
-        $ws = app(CurrentWorkspace::class)->id();
-        $path = $file->storeAs('flow-media/'.$ws, Str::random(32).'.'.$ext, 'local');
-        $name = Str::limit(preg_replace('/[^\pL\pN ._()-]+/u', '_', $file->getClientOriginalName()) ?: 'file.'.$ext, 120, '');
 
         return response()->json([
             'path' => $path,
             'name' => $name,
-            'mime' => $file->getMimeType() ?: 'application/octet-stream',
+            'mime' => $mime,
             'size' => $file->getSize(),
             'url' => route('flows.media.show', ['path' => $path]),
         ]);
