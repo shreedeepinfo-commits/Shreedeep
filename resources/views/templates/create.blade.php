@@ -9,7 +9,7 @@
 @extends('layouts.app', ['title' => $editing ? 'Edit template' : 'New template'])
 
 @section('content')
-<x-page-header :title="$editing ? 'Edit template: '.$template->name : 'New message template'" subtitle="Meta usually reviews templates within minutes to a few hours.">
+<x-page-header :title="$editing ? 'Edit template: '.$template->name : 'New message template'" subtitle="Meta decides, often within minutes, but it can take 24 hours or more. The status here updates by itself.">
     <x-btn :href="route('templates.index', $editing ? ['t' => $template->id] : [])" variant="outline">Cancel</x-btn>
 </x-page-header>
 
