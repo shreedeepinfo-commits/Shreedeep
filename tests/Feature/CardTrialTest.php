@@ -134,6 +134,7 @@ class CardTrialTest extends TestCase
         $popup = 'Add your card and use your 3-day free trial';
         $this->signUp();
         $this->get('/subscription')->assertOk()->assertSee($popup)
+            ->assertSeeInOrder(['₹959', 'when you pay for 2 years']) // the lowest price on the plan card
             ->assertSee('₹1,768.82 with GST')->assertSee('₹16,977.84 with GST');
         $this->get('/dashboard')->assertOk()->assertSee($popup);
         $this->choose()->assertOk()->assertDontSee($popup); // not over the card page
@@ -146,7 +147,7 @@ class CardTrialTest extends TestCase
     {
         $this->signUp();
         $this->assertSame('no_card', $this->ws->status());
-        $this->get('/subscription')->assertOk()->assertSee('Start free trial')->assertSee('3 monthly payments')->assertSee('1 year')->assertSee('2 years');
+        $this->get('/subscription')->assertOk()->assertSee('Add card and start free trial')->assertSee('3 monthly payments')->assertSee('1 year')->assertSee('2 years');
         $this->get('/dashboard')->assertOk()->assertSee('Add your card to start your free trial');
         $this->post('/groups', ['name' => 'VIP'])->assertRedirect('/subscription');
         $this->assertStringContainsString('no active plan', $this->sendError());

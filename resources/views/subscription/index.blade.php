@@ -183,7 +183,6 @@
         document.querySelectorAll('.cycle-btn').forEach(b => b.className = 'cycle-btn px-4 py-2 text-sm font-semibold rounded-lg ' + (b.dataset.cycle === cycle ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-brand-700'));
         document.querySelectorAll('.price').forEach(p => p.classList.toggle('hidden', p.dataset.cycle !== cycle));
         document.querySelectorAll('.cycle-input').forEach(i => i.value = cycle);
-        document.querySelectorAll('.monthly-only').forEach(e => e.classList.toggle('hidden', cycle !== 'monthly'));
     }
     document.querySelectorAll('.cycle-btn').forEach(b => b.addEventListener('click', () => setCycle(b.dataset.cycle)));
     if (document.querySelector('.cycle-btn')) {

@@ -212,8 +212,8 @@
         </main>
     </div>
 </div>
-@if (request()->isMethod('get') && ($isManager ?? false) && ! session('impersonator_id') && ($currentWorkspace ?? null)?->needsFirstCard() && \App\Services\Billing\CardBilling::gateway())
-    @include('partials.plan_popup')
+@if (request()->isMethod('get') && ! request()->routeIs('subscription.index') && ($isManager ?? false) && ! session('impersonator_id') && ($currentWorkspace ?? null)?->needsFirstCard() && \App\Services\Billing\CardBilling::gateway())
+    @include('subscription._plan_sheet')
 @endif
 @stack('scripts')
 </body>
