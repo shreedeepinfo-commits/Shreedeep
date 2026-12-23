@@ -21,6 +21,8 @@ class MetaErrors
         132015 => 'Template is paused because of low quality. Edit it or use another template.',
         132016 => 'Template is disabled because of low quality.',
         133010 => 'Number is not registered on WhatsApp Cloud API. Click Refresh, or reconnect the number.',
+        133005 => 'The 6-digit PIN is wrong. Enter the two-step verification PIN of this number.',
+        133016 => 'Too many tries for this number. Wait 72 hours and try again.',
         368 => 'Meta temporarily blocked this account for a policy violation. Check WhatsApp Manager > Account quality.',
         131031 => 'The WhatsApp Business account is locked or restricted. Check WhatsApp Manager > Account quality.',
         190 => 'Access token expired or revoked. Reconnect the number with Connect WhatsApp.',

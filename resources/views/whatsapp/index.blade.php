@@ -35,6 +35,7 @@
                 @if ($account->last_error)<div class="mt-2 text-xs text-amber-700 whitespace-pre-line">{{ $account->last_error }}</div>@endif
             </div>
             <div class="flex gap-2">
+                <a href="{{ route('wa-profile.edit', $account) }}" class="text-sm rounded bg-brand-600 text-white px-3 py-1 font-semibold hover:bg-brand-700">Edit profile</a>
                 <form method="POST" action="{{ route('whatsapp.refresh', $account) }}">@csrf<button class="text-sm rounded border px-3 py-1">Refresh</button></form>
                 <form method="POST" action="{{ route('whatsapp.destroy', $account) }}" onsubmit="return confirm('Remove this number from the panel?')">@csrf @method('DELETE')<button class="text-sm rounded border border-red-300 text-red-700 px-3 py-1">Remove</button></form>
             </div>
