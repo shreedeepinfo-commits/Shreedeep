@@ -554,4 +554,21 @@ class CardTrialTest extends TestCase
         $this->actingAs($admin)->get('/admin')->assertOk()->assertSee('Payment pending');
         $this->get("/admin/customers/{$this->ws->id}")->assertOk()->assertSee('Auto-debit')->assertSee('Trial messages: 0 / 50');
     }
+
+    public function test_customer_added_by_the_admin_gets_the_same_three_day_trial(): void
+    {
+        $admin = \App\Models\User::factory()->create();
+        $admin->createWorkspace('Owner');
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $this->actingAs($admin);
+        $this->get('/admin/customers')->assertOk()->assertSee('3-day free trial')->assertDontSee('14-day');
+        $this->get('/admin/plans')->assertOk()->assertSee('3 days')->assertDontSee('14 days');
+
+        $this->post('/admin/customers', ['company' => 'Online Co', 'name' => 'A', 'email' => 'a@online.test'])->assertSessionHasNoErrors();
+        $this->assertTrue(\App\Models\Workspace::where('name', 'Online Co')->firstOrFail()->needsFirstCard());
+
+        $this->post('/admin/customers', ['company' => 'Direct Co', 'name' => 'B', 'email' => 'b@direct.test', 'plan' => 'starter', 'months' => 3])->assertSessionHasNoErrors();
+        $direct = \App\Models\Workspace::where('name', 'Direct Co')->firstOrFail();
+        $this->assertTrue($direct->hasActivePlan() && ! $direct->needsFirstCard());
+    }
 }

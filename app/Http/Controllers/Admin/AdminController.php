@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\Workspace;
+use App\Services\Billing\CardBilling;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -106,7 +107,7 @@ class AdminController extends Controller
         return back()->with('status', $msg);
     }
 
-    /** Create a direct user (customer) with a ready login: trial, or a plan granted by the super admin. */
+    /** Create a direct user (customer) with a ready login: the normal free trial, or a plan granted by the super admin. */
     public function storeCustomer(Request $request)
     {
         $data = $request->validate([
@@ -123,13 +124,17 @@ class AdminController extends Controller
             $workspace = $user->createWorkspace($data['company']);
             $workspace->forceFill(['billing_phone' => $data['phone'] ?? null, 'billing_email' => $data['email']]
                 + (! empty($data['plan']) ? ['plan' => $data['plan'], 'plan_cycle' => 'monthly', 'plan_ends_at' => now()->addMonthsNoOverflow((int) ($data['months'] ?? 1))] : []))->save();
+            if (empty($data['plan']) && CardBilling::enabled()) { // same rules as a customer who signs up
+                CardBilling::requireCard($workspace);
+            }
 
             return $workspace;
         });
 
         return redirect()->route('admin.customers.show', $workspace)
             ->with('credentials', ['name' => $workspace->name, 'email' => $data['email'], 'password' => $password, 'url' => url('/login')])
-            ->with('status', $workspace->name.' is ready'.(! empty($data['plan']) ? ' on the '.config("billing.plans.{$data['plan']}.name").' plan.' : ' with a free trial.'));
+            ->with('status', $workspace->name.' is ready'.(! empty($data['plan']) ? ' on the '.config("billing.plans.{$data['plan']}.name").' plan.'
+                : (CardBilling::enabled() ? '. The free trial starts when they add a card or UPI.' : ' with a free trial.')));
     }
 
     public function suspend(Workspace $workspace)

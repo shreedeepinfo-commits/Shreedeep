@@ -13,7 +13,7 @@
         <input type="email" name="email" value="{{ old('email') }}" required maxlength="255" placeholder="Login email" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
         <input name="phone" value="{{ old('phone') }}" maxlength="16" placeholder="Phone (optional)" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
         <select name="plan" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
-            <option value="">{{ config('billing.trial_days') }}-day free trial</option>
+            <option value="">{{ \App\Services\Billing\CardBilling::enabled() ? config('billing.card_trial.days').'-day free trial (client adds card or UPI)' : config('billing.trial_days').'-day free trial' }}</option>
             @foreach (config('billing.plans') as $k => $p)<option value="{{ $k }}" @selected(old('plan') === $k)>{{ $p['name'] }} plan (paid outside)</option>@endforeach
         </select>
         <select name="months" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
