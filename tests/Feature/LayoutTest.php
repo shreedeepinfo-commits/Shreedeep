@@ -21,7 +21,7 @@ class LayoutTest extends TestCase
             ->assertSee('WhatsApp Business Suite')
             ->assertSeeInOrder(['Dashboard', 'Live Chat', 'Campaigns', 'Templates', 'Contacts &amp; CRM', 'Chatbot Builder', 'Automations',
                 'WhatsApp Flows', 'Integrations', 'API &amp; Webhooks', 'Team Management', 'Analytics', 'Subscription',
-                'WhatsApp Settings', 'Help &amp; Support'], false)
+                'WhatsApp Profile', 'WhatsApp Settings', 'Help &amp; Support'], false)
             ->assertSee('Meta not connected')
             ->assertSee('Active Chatbots')
             ->assertSee('Ready to reach your customers?')
