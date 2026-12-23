@@ -36,6 +36,13 @@ class ErrorPopupTest extends TestCase
         $this->get('/contacts/999', self::PAGE)->assertRedirect()->assertSessionHas('error_popup', fn ($m) => ! str_contains($m, 'App\\Models'));
     }
 
+    public function test_old_soon_addresses(): void
+    {
+        $this->signIn();
+        $this->get('/soon/subscription', self::PAGE)->assertRedirect('/subscription');
+        $this->from(url('/dashboard'))->get('/soon/anything', self::PAGE)->assertRedirect('/dashboard')->assertSessionHas('error_popup');
+    }
+
     public function test_repeated_errors_end_on_a_plain_page_and_never_loop(): void
     {
         config(['app.debug' => false]);

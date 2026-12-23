@@ -124,6 +124,7 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/workspaces/switch', [WorkspaceController::class, 'switch'])->name('workspaces.switch');
     Route::redirect('/soon/whatsapp-flows', '/whatsapp-flows'); // old address of the page
+    Route::get('/soon/subscription', fn () => redirect()->route('subscription.index')); // old address of the page
 
     Route::get('/support', [SupportController::class, 'index'])->name('support.index');
     Route::post('/support', [SupportController::class, 'store'])->middleware('throttle:10,1')->name('support.store');
