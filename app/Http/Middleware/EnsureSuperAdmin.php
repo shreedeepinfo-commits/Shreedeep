@@ -11,7 +11,10 @@ class EnsureSuperAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless($request->user()?->is_super_admin, 404);
+        $user = $request->user();
+        abort_unless($user?->is_super_admin, 404, $request->session()->has('impersonator_id')
+            ? 'You are inside a customer\'s panel. Use the “Back” link at the top first.'
+            : "You are signed in as {$user?->email}. This account cannot open that page. Log out and sign in with the right account.");
 
         return $next($request);
     }

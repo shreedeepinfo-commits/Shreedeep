@@ -116,7 +116,7 @@
     ['input', 'submit'].forEach(e => document.querySelector('main').addEventListener(e, () => busy = true, { once: true }));
     document.querySelectorAll('[data-open-plan]').forEach(el => el.addEventListener('click', () => busy = true));
     setTimeout(() => {
-        if (busy || sheet.open) return;
+        if (busy || document.querySelector('dialog[open]')) return;
         try { sessionStorage.setItem(key, '1'); } catch {}
         show('start');
         sheet.showModal();

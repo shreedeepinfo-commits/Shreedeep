@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.key' => \App\Http\Middleware\AuthenticateApiKey::class,
             'reseller' => \App\Http\Middleware\EnsureReseller::class,
         ]);
-        $middleware->web(append: [\App\Http\Middleware\ApplyBranding::class]);
+        $middleware->web(append: [\App\Http\Middleware\ApplyBranding::class, \App\Http\Middleware\RememberPage::class]);
         // Resolve the workspace before route model binding so bound models are tenant-scoped.
         $middleware->prependToPriorityList(
             before: \Illuminate\Routing\Middleware\SubstituteBindings::class,
@@ -36,4 +36,5 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        $exceptions->respond(fn ($response, Throwable $e, Request $request) => \App\Support\ErrorPopup::respond($response, $e, $request));
     })->create();

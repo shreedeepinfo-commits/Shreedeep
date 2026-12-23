@@ -84,6 +84,7 @@
         </main>
     </div>
 </div>
+@include('partials.error_popup')
 @stack('scripts')
 </body>
 </html>

@@ -238,3 +238,6 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::put('/team/settings', [TeamController::class, 'settings'])->name('team.settings');
     });
 });
+
+// Unknown addresses go through the web middleware too, so a signed-in person gets a popup in the panel.
+Route::fallback(fn () => abort(404));

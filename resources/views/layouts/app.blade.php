@@ -215,6 +215,7 @@
 @if (request()->isMethod('get') && ! request()->routeIs('subscription.index') && ($isManager ?? false) && ! session('impersonator_id') && ($currentWorkspace ?? null)?->needsFirstCard() && \App\Services\Billing\CardBilling::gateway())
     @include('subscription._plan_sheet')
 @endif
+@include('partials.error_popup')
 @stack('scripts')
 </body>
 </html>
