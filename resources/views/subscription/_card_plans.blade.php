@@ -70,7 +70,7 @@
 @endif
 
 @if ($offered->isNotEmpty())
-<h2 class="text-lg font-bold text-slate-900 mb-1">{{ match (true) { $trialOffer => 'Add your card to start your free trial', $live && $later !== null => 'Move to a longer period and save', $live => 'Start your paid plan now', default => 'Choose a plan' } }}</h2>
+<h2 id="plans" class="scroll-mt-24 text-lg font-bold text-slate-900 mb-1">{{ match (true) { $trialOffer => 'Add your card to start your free trial', $live && $later !== null => 'Move to a longer period and save', $live => 'Start your paid plan now', default => 'Choose a plan' } }}</h2>
     <p class="text-sm text-slate-600 mb-4">
         @if ($trialOffer)
             Up to ₹{{ Num::indian($rules['auto_debit_max']) }}: {{ $rules['days'] }} days free with {{ $rules['messages'] }} messages, then your card is debited. Above that: pay now, and cancel within {{ $rules['refund_days'] }} days for a full refund.

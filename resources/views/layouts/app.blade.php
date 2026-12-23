@@ -212,6 +212,9 @@
         </main>
     </div>
 </div>
+@if (request()->isMethod('get') && ($isManager ?? false) && ! session('impersonator_id') && ($currentWorkspace ?? null)?->needsFirstCard() && \App\Services\Billing\CardBilling::gateway())
+    @include('partials.plan_popup')
+@endif
 @stack('scripts')
 </body>
 </html>

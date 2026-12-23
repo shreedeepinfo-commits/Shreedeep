@@ -129,6 +129,18 @@ class CardTrialTest extends TestCase
         return '';
     }
 
+    public function test_popup_asks_new_signups_to_choose_a_plan_until_a_card_is_added(): void
+    {
+        $popup = 'Choose your plan and use your 3-day free trial';
+        $this->signUp();
+        $this->get('/subscription')->assertOk()->assertSee($popup)->assertSee('id="plans"', false);
+        $this->get('/dashboard')->assertOk()->assertSee($popup);
+        $this->choose()->assertOk()->assertDontSee($popup); // not over the card page
+        $this->approve();
+        $this->get('/dashboard')->assertOk()->assertDontSee($popup);
+        $this->get('/subscription')->assertOk()->assertDontSee($popup);
+    }
+
     public function test_nothing_works_until_a_card_is_added(): void
     {
         $this->signUp();
