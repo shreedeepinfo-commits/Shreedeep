@@ -67,7 +67,7 @@ class Billing
     }
 
     /**
-     * Mark an order paid (safe to call twice: webhook + browser return), extend the plan and issue the invoice.
+     * Mark an order paid (safe to call twice: webhook + browser return), extend the plan and issue the invoice (when automatic invoices are on).
      */
     public static function markPaid(Payment $payment, ?string $gatewayPaymentId = null, array $meta = [], ?Carbon $periodEnd = null): Payment
     {
@@ -86,7 +86,9 @@ class Billing
                 'status' => 'paid', 'paid_at' => now(), 'gateway_payment_id' => $gatewayPaymentId ?? $payment->gateway_payment_id,
                 'meta' => array_merge($payment->meta ?? [], $meta),
             ]);
-            self::issueInvoice($payment, $workspace, $from, $to);
+            if (config('billing.auto_invoice')) {
+                self::issueInvoice($payment, $workspace, $from, $to);
+            }
 
             return $payment;
         });

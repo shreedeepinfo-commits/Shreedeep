@@ -66,6 +66,10 @@ return [
 
     'limit_labels' => ['numbers' => 'WhatsApp numbers', 'members' => 'Team members', 'contacts' => 'Contacts', 'flows' => 'Chatbot flows'],
 
+    // false: the owner makes invoices by hand, outside the panel. true: every payment creates a GST invoice here
+    // (fill the BILLING_SELLER_* values first).
+    'auto_invoice' => (bool) env('BILLING_AUTO_INVOICE', false),
+
     // GST invoice details of the panel owner (seller).
     'gst_rate' => 18,
     'seller' => [

@@ -397,6 +397,19 @@ class CardTrialTest extends TestCase
         $this->choose('growth', 'yearly')->assertOk()->assertDontSee('Cancel within 3 days');
     }
 
+    public function test_refund_works_without_automatic_invoices(): void
+    {
+        config(['billing.auto_invoice' => false]);
+        $this->signUp();
+        $this->choose('growth', 'yearly')->assertOk();
+        $this->orderPaid(1697784)->assertOk();
+        $this->refundWorks = true;
+        $this->post('/subscription/refund')->assertSessionHas('status');
+        $this->assertSame('refunded', Payment::first()->status);
+        $this->assertSame(0, Invoice::count());
+        $this->assertTrue($this->ws->fresh()->isExpired());
+    }
+
     public function test_refund_ends_after_three_days(): void
     {
         $this->signUp();

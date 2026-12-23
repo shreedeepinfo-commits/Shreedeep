@@ -11,7 +11,7 @@
 @endphp
 
 @section('content')
-<x-page-header title="Subscription" subtitle="Your plan, usage, payments and GST invoices." />
+<x-page-header title="Subscription" subtitle="{{ config('billing.auto_invoice') ? 'Your plan, usage, payments and GST invoices.' : 'Your plan, usage and payments.' }}" />
 
 <section class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-brand-950 via-brand-800 to-brand-600 text-white p-6 mb-6">
     <div class="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/5"></div>
@@ -146,7 +146,7 @@
     </form>
 
     <div class="xl:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-4 border-b border-slate-100 font-semibold">Payments & invoices</div>
+        <div class="px-6 py-4 border-b border-slate-100 font-semibold">{{ config('billing.auto_invoice') ? 'Payments & invoices' : 'Payments' }}</div>
         @if ($payments->isEmpty())
             <div class="p-10 text-center text-sm text-slate-500">No payments yet.</div>
         @else

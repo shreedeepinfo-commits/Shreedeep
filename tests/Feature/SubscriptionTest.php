@@ -52,6 +52,16 @@ class SubscriptionTest extends TestCase
         $this->assertSame('INV/2025-26/00001', Billing::nextInvoiceNumber(\Illuminate\Support\Carbon::parse('2026-03-31')));
     }
 
+    public function test_no_invoice_is_made_when_the_owner_makes_them_by_hand(): void
+    {
+        config(['billing.auto_invoice' => false]);
+        $this->post('/subscription/checkout', ['plan' => 'starter', 'cycle' => 'monthly', 'gateway' => 'test'])->assertRedirect('/subscription');
+
+        $this->assertTrue($this->ws->fresh()->hasActivePlan());
+        $this->assertSame(0, Invoice::count());
+        $this->get('/subscription')->assertOk()->assertSee('1,178.82')->assertDontSee('Payments & invoices');
+    }
+
     public function test_test_payment_activates_plan_and_issues_intra_state_invoice(): void
     {
         $this->post('/subscription/checkout', ['plan' => 'starter', 'cycle' => 'monthly', 'gateway' => 'test'])->assertRedirect('/subscription');
