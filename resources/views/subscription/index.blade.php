@@ -25,7 +25,7 @@
                 @elseif ($workspace->inBillingGrace() && $end?->isPast())
                     Payment is being processed. Your panel still works.
                 @elseif ($workspace->isExpired())
-                    Ended {{ $end?->format('d M Y') }}. Choose a plan below to continue.
+                    Ended {{ ($workspace->plan_ends_at ?? $end)?->format('d M Y') }}. Choose a plan below to continue.
                 @else
                     {{ $active ? 'Renews / ends' : 'Trial ends' }} on <b class="text-white">{{ $end->format('d M Y') }}</b> · {{ $workspace->daysLeft() }} days left
                     @if ($active && $workspace->plan_cycle)<br>Billing: {{ config("billing.cycles.{$workspace->plan_cycle}.label") }}@endif
@@ -162,7 +162,7 @@
                                 <td class="px-3 py-3">{{ $pay->planName() }}<div class="text-xs text-slate-400">{{ $gatewayNames[$pay->gateway] ?? $pay->gateway }}</div></td>
                                 <td class="px-3 py-3 text-right whitespace-nowrap">₹{{ number_format($pay->total, 2) }}</td>
                                 <td class="px-3 py-3">
-                                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full {{ ['paid' => 'bg-emerald-50 text-emerald-700', 'failed' => 'bg-red-50 text-red-700'][$pay->status] ?? 'bg-slate-100 text-slate-600' }}">{{ ['paid' => 'Paid', 'failed' => 'Failed', 'created' => 'Not completed'][$pay->status] ?? $pay->status }}</span>
+                                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full {{ ['paid' => 'bg-emerald-50 text-emerald-700', 'failed' => 'bg-red-50 text-red-700'][$pay->status] ?? 'bg-slate-100 text-slate-600' }}">{{ ['paid' => 'Paid', 'failed' => 'Failed', 'refunded' => 'Refunded', 'created' => 'Not completed'][$pay->status] ?? $pay->status }}</span>
                                 </td>
                                 <td class="px-6 py-3 text-right">
                                     @if ($pay->invoice)<a href="{{ route('subscription.invoice', $pay->invoice) }}" target="_blank" class="font-semibold text-brand-700 hover:underline">{{ $pay->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif
@@ -184,8 +184,6 @@
         document.querySelectorAll('.price').forEach(p => p.classList.toggle('hidden', p.dataset.cycle !== cycle));
         document.querySelectorAll('.cycle-input').forEach(i => i.value = cycle);
         document.querySelectorAll('.monthly-only').forEach(e => e.classList.toggle('hidden', cycle !== 'monthly'));
-        document.querySelectorAll('.prepaid-only').forEach(e => e.classList.toggle('hidden', cycle === 'monthly'));
-        document.querySelectorAll('[name=agree]').forEach(i => i.required = cycle === 'monthly');
     }
     document.querySelectorAll('.cycle-btn').forEach(b => b.addEventListener('click', () => setCycle(b.dataset.cycle)));
     if (document.querySelector('.cycle-btn')) {

@@ -8,8 +8,9 @@ use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
-/** Card first, short free trial, then the same card is debited every month. */
+/** Card first, short free trial, then the same card is debited for each billing cycle. */
 class CardBilling
 {
     public function __construct(private RazorpaySubscriptions $razorpay) {}
@@ -35,23 +36,54 @@ class CardBilling
         $workspace->forceFill(['requires_card' => true, 'trial_ends_at' => null])->save();
     }
 
-    /** One free trial per workspace. */
+    /** Small amounts can be debited from the card by themselves; larger ones are paid at once. */
+    public static function autoDebit(string $plan, string $cycle): bool
+    {
+        $amount = Billing::price($plan, $cycle);
+
+        return $amount + Billing::gst($amount) <= config('billing.card_trial.auto_debit_max');
+    }
+
+    /** One free trial per workspace. The refund window of a larger plan counts as the trial. */
     public static function trialAvailable(Workspace $workspace): bool
     {
         return $workspace->plan_ends_at === null
             && ! CardSubscription::withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereNotNull('authorized_at')->exists();
     }
 
-    public function start(Workspace $workspace, ?User $user, string $plan): CardSubscription
+    /**
+     * Billing cycles this customer can choose now. A paying customer can only move to a longer one;
+     * it begins when the time already paid for ends.
+     *
+     * @return list<string>
+     */
+    public static function cyclesFor(Workspace $workspace): array
+    {
+        $cycles = collect(config('billing.cycles'));
+        $sub = $workspace->cardSubscription();
+        if ($sub?->isLive() && $sub->status !== 'trial') {
+            $cycles = $sub->status === 'active' && $workspace->hasActivePlan()
+                ? $cycles->filter(fn ($c) => $c['months'] > $sub->months())
+                : collect();
+        }
+
+        return $cycles->keys()->all();
+    }
+
+    public function start(Workspace $workspace, ?User $user, string $plan, string $cycle): CardSubscription
     {
         $trial = self::trialAvailable($workspace);
-        $amount = Billing::price($plan, 'monthly');
+        $amount = Billing::price($plan, $cycle);
         $tax = Billing::gst($amount);
         $sub = CardSubscription::withoutGlobalScopes()->create([
-            'workspace_id' => $workspace->id, 'user_id' => $user?->id, 'gateway' => self::gateway(), 'plan' => $plan,
+            'workspace_id' => $workspace->id, 'user_id' => $user?->id, 'gateway' => self::gateway(), 'plan' => $plan, 'cycle' => $cycle,
             'amount' => $amount, 'tax' => $tax, 'total' => $amount + $tax, 'is_trial' => $trial,
-            'min_months' => (int) config('billing.card_trial.min_months'),
-            'starts_at' => $trial ? now()->addDays((int) config('billing.card_trial.days')) : now(),
+            'min_months' => $cycle === 'monthly' ? (int) config('billing.card_trial.min_months') : 0,
+            'starts_at' => match (true) {
+                $trial => now()->addDays((int) config('billing.card_trial.days')),
+                $workspace->hasActivePlan() => $workspace->plan_ends_at, // never charge twice for the same days
+                default => now(),
+            },
         ]);
         if ($sub->gateway === 'razorpay') {
             $this->razorpay->create($sub);
@@ -79,9 +111,12 @@ class CardBilling
                 ])->save();
             }
         });
+        if (! $sub->is_trial && $sub->starts_at->isFuture() && $sub->isLive()) {
+            $this->stopOlder($sub); // the new one takes over when the paid time ends
+        }
     }
 
-    /** A monthly debit went through: add the month and make the GST invoice. Safe to call twice. */
+    /** A debit went through: add the paid months and make the GST invoice. Safe to call twice. */
     public function charged(CardSubscription $sub, string $paymentId, ?Carbon $periodEnd = null, ?string $card = null): void
     {
         $this->authorized($sub);
@@ -92,7 +127,7 @@ class CardBilling
                 return;
             }
             $payment = Payment::withoutGlobalScopes()->create([
-                'workspace_id' => $sub->workspace_id, 'user_id' => $sub->user_id, 'gateway' => $sub->gateway, 'plan' => $sub->plan, 'cycle' => 'monthly',
+                'workspace_id' => $sub->workspace_id, 'user_id' => $sub->user_id, 'gateway' => $sub->gateway, 'plan' => $sub->plan, 'cycle' => $sub->cycle,
                 'amount' => $sub->amount, 'tax' => $sub->tax, 'total' => $sub->total, 'order_id' => 'card_'.$paymentId, 'gateway_payment_id' => $paymentId,
                 'card_subscription_id' => $sub->id,
             ]);
@@ -101,17 +136,7 @@ class CardBilling
             $sub->update(array_filter(['card' => $card]) + ($sub->status === 'cancelled' ? [] : ['status' => 'active']));
         });
 
-        // Outside the transaction and also on a repeated webhook, so a failed gateway call is tried again.
-        CardSubscription::withoutGlobalScopes()->where('workspace_id', $sub->workspace_id)->whereKeyNot($sub->id)
-            ->whereIn('status', [...CardSubscription::LIVE, 'halted'])->where('id', '<', $sub->id)
-            ->get()->each(function (CardSubscription $old) {
-                try {
-                    $this->stop($old);
-                } catch (\Throwable $e) {
-                    // A halted one is no longer debited, so it must not block the new one. A live one must be retried.
-                    $old->isLive() ? throw $e : report($e);
-                }
-            });
+        $this->stopOlder($sub);
         if ($sub->cancel_requested_at && $sub->isLive() && $sub->monthsLeftInCommitment() === 0) {
             $this->stop($sub);
         }
@@ -139,12 +164,54 @@ class CardBilling
         return true;
     }
 
-    /** Several months were paid at once: the monthly debit must stop, or the customer pays twice. */
-    public function paidInAdvance(Payment $payment): void
+    /** A larger plan was paid at once: the card debit must stop, or the customer pays twice. */
+    public function paidAtOnce(Payment $payment): void
     {
         CardSubscription::withoutGlobalScopes()->where('workspace_id', $payment->workspace_id)
             ->whereIn('status', CardSubscription::LIVE)->where('created_at', '<=', $payment->paid_at)
             ->get()->each(fn (CardSubscription $sub) => $this->stop($sub));
+    }
+
+    /** The payment that can still be cancelled for a full refund. */
+    public static function refundable(Workspace $workspace): ?Payment
+    {
+        return Payment::withoutGlobalScopes()->where('workspace_id', $workspace->id)->where('status', 'paid')
+            ->whereNull('card_subscription_id')->latest('id')->get()->first(fn (Payment $p) => $p->refundableUntil() !== null);
+    }
+
+    /** Cancel within the refund window: money back in full, plan ends now, credit note for the GST invoice. */
+    public function refund(Payment $payment): void
+    {
+        DB::transaction(function () use ($payment) {
+            $workspace = Workspace::lockForUpdate()->find($payment->workspace_id);
+            $payment = Payment::withoutGlobalScopes()->lockForUpdate()->find($payment->id);
+            if (! $payment->refundableUntil()) {
+                throw new RuntimeException('This payment can no longer be refunded here.');
+            }
+            if ($payment->gateway === 'razorpay') {
+                app(Razorpay::class)->refund($payment);
+            }
+            $payment->update(['status' => 'refunded', 'meta' => array_merge($payment->meta ?? [], ['refunded_at' => now()->toIso8601String()])]);
+            $payment->invoice()->withoutGlobalScopes()->first()?->update([
+                'credit_note_number' => Billing::nextCreditNoteNumber(now()), 'refunded_on' => now()->toDateString(),
+            ]);
+            $workspace->forceFill(['plan_ends_at' => now()])->save();
+        });
+    }
+
+    /** Only one card subscription may debit. Runs outside transactions and on repeated webhooks, so a failed gateway call is tried again. */
+    private function stopOlder(CardSubscription $sub): void
+    {
+        CardSubscription::withoutGlobalScopes()->where('workspace_id', $sub->workspace_id)->whereKeyNot($sub->id)
+            ->whereIn('status', [...CardSubscription::LIVE, 'halted'])->where('id', '<', $sub->id)
+            ->get()->each(function (CardSubscription $old) {
+                try {
+                    $this->stop($old);
+                } catch (\Throwable $e) {
+                    // A halted one is no longer debited, so it must not block the new one. A live one must be retried.
+                    $old->isLive() ? throw $e : report($e);
+                }
+            });
     }
 
     private function stop(CardSubscription $sub): void

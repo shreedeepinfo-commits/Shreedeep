@@ -111,7 +111,7 @@
             <div class="{{ $card }}">
                 <div class="font-semibold">Card auto-debit</div>
                 <div class="text-sm text-slate-600 mt-2 space-y-0.5">
-                    <div>{{ $cardSub->planName() }} · ₹{{ number_format($cardSub->total, 2) }} per month {{ $cardSub->card }}</div>
+                    <div>{{ $cardSub->planName() }} · ₹{{ number_format($cardSub->total, 2) }} every {{ $cardSub->every() }} {{ $cardSub->card }}</div>
                     <div>Status: <b>{{ ['trial' => 'Free trial', 'active' => 'On', 'pending' => 'Debit failed, retrying', 'halted' => 'Stopped after failed debits', 'cancelled' => 'Cancelled'][$cardSub->status] ?? $cardSub->status }}</b></div>
                     <div>Next debit: {{ $cardSub->nextDebitAt()?->format('d M Y') ?? 'None' }}</div>
                     <div>Paid months: {{ $cardSub->paidMonths() }} @if ($cardSub->min_months) of {{ $cardSub->min_months }} minimum @endif</div>

@@ -27,6 +27,15 @@ class Payment extends Model
         return $this->hasOne(Invoice::class);
     }
 
+    /** Last moment for a full refund, or null when this payment has no money-back offer. */
+    public function refundableUntil(): ?\Illuminate\Support\Carbon
+    {
+        $days = (int) ($this->meta['refund_days'] ?? 0);
+        $until = $this->status === 'paid' && $days > 0 ? $this->paid_at->copy()->addDays($days) : null;
+
+        return $until?->isFuture() ? $until : null;
+    }
+
     public function planName(): string
     {
         return config("billing.plans.{$this->plan}.name", ucfirst($this->plan)).' · '.config("billing.cycles.{$this->cycle}.label", $this->cycle);

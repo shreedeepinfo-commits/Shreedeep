@@ -3,7 +3,9 @@
 @section('content')
 <div class="flex items-center justify-between mb-6">
     <h1 class="text-2xl font-semibold">WhatsApp Settings</h1>
-    @if ($signupReady)
+    @if ($currentWorkspace->needsFirstCard())
+        <a href="{{ route('subscription.index') }}" class="rounded bg-brand-600 text-white px-4 py-2 font-semibold hover:bg-brand-700">Add card to connect WhatsApp</a>
+    @elseif ($signupReady)
         <div class="flex items-center gap-3">
             <label class="text-sm flex items-center gap-1" title="Keep using the WhatsApp Business app on this number">
                 <input type="checkbox" id="coexistence"> I use the WhatsApp Business app on this number
@@ -94,7 +96,7 @@
 @if ($bridgeUrl)
 <script>
     // White-label domain: Meta signup runs on the main panel domain in a popup, then tells this page it is done.
-    document.getElementById('connect-whatsapp').addEventListener('click', () => {
+    document.getElementById('connect-whatsapp')?.addEventListener('click', () => {
         const coexistence = document.getElementById('coexistence').checked ? 1 : 0;
         const w = window.open(@json($bridgeUrl) + '&coexistence=' + coexistence, 'wa-connect', 'width=720,height=820');
         if (!w) alert('Please allow pop-ups for this site to connect WhatsApp.');

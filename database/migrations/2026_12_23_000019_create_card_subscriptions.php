@@ -21,7 +21,8 @@ return new class extends Migration
             $table->string('gateway', 10); // razorpay, test
             $table->string('gateway_id')->nullable()->unique();
             $table->string('plan', 20);
-            $table->decimal('amount', 10, 2); // per month, before GST
+            $table->string('cycle', 10)->default('monthly'); // how often the card is debited
+            $table->decimal('amount', 10, 2); // per debit, before GST
             $table->decimal('tax', 10, 2);
             $table->decimal('total', 10, 2);
             $table->string('status', 12)->default('created'); // created, trial, active, pending, halted, cancelled
@@ -42,10 +43,15 @@ return new class extends Migration
             $table->foreignId('card_subscription_id')->nullable()->constrained()->nullOnDelete();
         });
 
+        Schema::table('invoices', function (Blueprint $table) {
+            $table->string('credit_note_number')->nullable()->unique(); // set when the payment was refunded
+            $table->date('refunded_on')->nullable();
+        });
+
         // Razorpay needs one plan object per price; made on first use.
         Schema::create('gateway_plans', function (Blueprint $table) {
             $table->id();
-            $table->string('key')->unique(); // key id + plan + amount in paise
+            $table->string('key')->unique(); // key id + plan + cycle + amount in paise
             $table->string('gateway_plan_id');
             $table->timestamps();
         });
@@ -54,6 +60,10 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('gateway_plans');
+        Schema::table('invoices', function (Blueprint $table) {
+            $table->dropUnique(['credit_note_number']);
+            $table->dropColumn(['credit_note_number', 'refunded_on']);
+        });
         Schema::table('payments', fn (Blueprint $table) => $table->dropConstrainedForeignId('card_subscription_id'));
         Schema::dropIfExists('card_subscriptions');
         Schema::table('workspaces', fn (Blueprint $table) => $table->dropColumn(['requires_card', 'trial_message_limit', 'trial_messages_used']));

@@ -14,13 +14,18 @@ return [
     'trial_days' => (int) env('BILLING_TRIAL_DAYS', 14),
     'trial_plan' => 'growth', // limits used during the free trial
 
-    // Card first: new sign-ups add a card, get a short trial, then the card is debited every month.
+    // Card first: new sign-ups add a card, get a short trial, then the card is debited for the
+    // period they chose (1, 3, 6, 12 or 24 months) and again each time that period ends.
     // Off until BILLING_CARD_TRIAL=true. Existing customers keep the rules they signed up with.
     'card_trial' => [
         'enabled' => (bool) env('BILLING_CARD_TRIAL', false),
         'days' => (int) env('BILLING_CARD_TRIAL_DAYS', 3),
         'messages' => (int) env('BILLING_CARD_TRIAL_MESSAGES', 50), // in total, not per day
-        'min_months' => (int) env('BILLING_CARD_MIN_MONTHS', 3), // paid months before a cancellation takes effect; 0 = any time
+        'min_months' => (int) env('BILLING_CARD_MIN_MONTHS', 3), // monthly billing only: paid months before a cancellation takes effect; 0 = any time
+        // Card debits above this many rupees (with GST) need the customer's approval at the bank every time (RBI rule),
+        // so larger plans are paid at once instead, with a refund window in place of the free trial.
+        'auto_debit_max' => 15000,
+        'refund_days' => 3,
         'grace_days' => 4, // access stays while Razorpay retries a failed debit (once a day for 3 days)
     ],
 

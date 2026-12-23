@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\Billing\Billing;
+use App\Services\Billing\CardBilling;
 use App\Services\Billing\Cashfree;
 use App\Services\Billing\Razorpay;
 use App\Support\CurrentWorkspace;
@@ -71,13 +72,16 @@ class SubscriptionController extends Controller
         if ($workspace->reseller_id) {
             return back()->withErrors(['plan' => 'Your plan is managed by '.$workspace->reseller->name.'. Please contact them to renew.']);
         }
-        if ($workspace->requires_card && $data['cycle'] === 'monthly') {
-            return back()->withErrors(['plan' => 'Monthly payment is by card auto-debit. Choose a plan below.']);
+        if ($workspace->requires_card && CardBilling::autoDebit($data['plan'], $data['cycle'])) {
+            return back()->withErrors(['plan' => 'This account pays by card auto-debit. Choose a plan below.']);
         }
         if (! $workspace->billing_state) {
             return back()->withErrors(['billing_state' => 'Please fill your billing details first (needed for the GST invoice).']);
         }
         $payment = Billing::newOrder($workspace, $request->user(), $data['plan'], $data['cycle'], $data['gateway']);
+        if ($workspace->requires_card && CardBilling::trialAvailable($workspace)) {
+            $payment->update(['meta' => ($payment->meta ?? []) + ['refund_days' => (int) config('billing.card_trial.refund_days')]]);
+        }
 
         if ($data['gateway'] === 'test') {
             Billing::markPaid($payment, 'test_'.$payment->id);

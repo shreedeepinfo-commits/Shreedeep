@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-/** Razorpay Subscriptions API: monthly card debits, with a future start date as the free trial. */
+/** Razorpay Subscriptions API: card debits once per billing cycle, with a future start date as the free trial. */
 class RazorpaySubscriptions
 {
     private const MONTHS = 120; // Razorpay needs an end; ten years, or until cancelled
@@ -23,12 +23,12 @@ class RazorpaySubscriptions
     {
         $data = [
             'plan_id' => $this->planId($sub),
-            'total_count' => self::MONTHS,
+            'total_count' => intdiv(self::MONTHS, $sub->months()),
             'customer_notify' => true,
             'expire_by' => now()->addHours(2)->timestamp, // time to finish adding the card
             'notes' => ['workspace_id' => (string) $sub->workspace_id, 'plan' => $sub->plan],
         ];
-        if ($sub->is_trial) {
+        if ($sub->starts_at->isFuture()) {
             $data['start_at'] = $sub->starts_at->timestamp;
         }
         $res = $this->http()->post('/subscriptions', $data);
@@ -55,15 +55,15 @@ class RazorpaySubscriptions
     {
         $paise = (int) round($sub->total * 100);
         // The key id is part of it because test and live accounts have separate plans.
-        $key = config('billing.razorpay.key_id').':'.$sub->plan.':'.$paise;
+        $key = config('billing.razorpay.key_id').':'.$sub->plan.':'.$sub->cycle.':'.$paise;
         if ($id = DB::table('gateway_plans')->where('key', $key)->value('gateway_plan_id')) {
             return $id;
         }
         $res = $this->http()->post('/plans', [
-            'period' => 'monthly', 'interval' => 1,
+            ...($sub->months() % 12 === 0 ? ['period' => 'yearly', 'interval' => $sub->months() / 12] : ['period' => 'monthly', 'interval' => $sub->months()]),
             'item' => [
                 'name' => config('billing.seller.name').' '.$sub->planName(), 'amount' => $paise, 'currency' => config('billing.currency'),
-                'description' => 'Monthly, including '.config('billing.gst_rate').'% GST',
+                'description' => 'Every '.$sub->every().', including '.config('billing.gst_rate').'% GST',
             ],
         ]);
         $id = $res->json('id');

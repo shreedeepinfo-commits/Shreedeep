@@ -200,6 +200,7 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::post('/subscription/checkout', [SubscriptionController::class, 'checkout'])->middleware('throttle:10,1')->name('subscription.checkout');
         Route::post('/subscription/card', [CardSubscriptionController::class, 'start'])->middleware('throttle:10,1')->name('subscription.card.start');
         Route::post('/subscription/card/cancel', [CardSubscriptionController::class, 'cancel'])->middleware('throttle:10,1')->name('subscription.card.cancel');
+        Route::post('/subscription/refund', [CardSubscriptionController::class, 'refund'])->middleware('throttle:10,1')->name('subscription.refund');
         Route::post('/subscription/card/{cardSubscription}/razorpay', [CardSubscriptionController::class, 'razorpayCallback'])->name('subscription.card.callback');
         Route::post('/subscription/payments/{payment}/razorpay', [SubscriptionController::class, 'razorpayCallback'])->name('subscription.razorpay.callback');
         Route::get('/subscription/payments/{payment}/cashfree', [SubscriptionController::class, 'cashfreeReturn'])->name('subscription.cashfree.return');

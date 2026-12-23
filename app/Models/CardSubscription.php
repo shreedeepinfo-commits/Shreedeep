@@ -6,7 +6,7 @@ use App\Models\Concerns\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
-/** A monthly auto-debit on the customer's card. The card number itself stays with the gateway. */
+/** An auto-debit on the customer's card, once per billing cycle. The card number itself stays with the gateway. */
 class CardSubscription extends Model
 {
     use BelongsToWorkspace;
@@ -34,11 +34,30 @@ class CardSubscription extends Model
         return config("billing.plans.{$this->plan}.name", ucfirst($this->plan));
     }
 
-    /** Monthly debits already paid by this workspace, over all its card subscriptions. */
+    public function months(): int
+    {
+        return (int) config("billing.cycles.{$this->cycle}.months", 1);
+    }
+
+    /** "month", "3 months", "year", "2 years": reads after "every". */
+    public function every(): string
+    {
+        return self::period($this->months());
+    }
+
+    public static function period(int $months): string
+    {
+        [$n, $unit] = $months % 12 === 0 ? [$months / 12, 'year'] : [$months, 'month'];
+
+        return $n === 1 ? $unit : "{$n} {$unit}s";
+    }
+
+    /** Months already paid by card in this workspace, over all its card subscriptions. */
     public function paidMonths(): int
     {
         return Payment::withoutGlobalScopes()->where('workspace_id', $this->workspace_id)
-            ->whereNotNull('card_subscription_id')->where('status', 'paid')->count();
+            ->whereNotNull('card_subscription_id')->where('status', 'paid')->pluck('cycle')
+            ->sum(fn ($cycle) => (int) config("billing.cycles.{$cycle}.months", 1));
     }
 
     public function monthsLeftInCommitment(): int

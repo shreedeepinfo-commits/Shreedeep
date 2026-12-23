@@ -73,7 +73,7 @@ class Billing
     {
         $paid = DB::transaction(function () use ($payment, $gatewayPaymentId, $meta, $periodEnd) {
             $payment = Payment::withoutGlobalScopes()->lockForUpdate()->find($payment->id);
-            if ($payment->status === 'paid') {
+            if (in_array($payment->status, ['paid', 'refunded'], true)) {
                 return $payment;
             }
             $workspace = Workspace::lockForUpdate()->find($payment->workspace_id);
@@ -90,8 +90,8 @@ class Billing
 
             return $payment;
         });
-        if (! $paid->card_subscription_id) {
-            app(CardBilling::class)->paidInAdvance($paid); // also on a repeated call, so a failed gateway call is tried again
+        if ($paid->status === 'paid' && ! $paid->card_subscription_id) {
+            app(CardBilling::class)->paidAtOnce($paid); // also on a repeated call, so a failed gateway call is tried again
         }
 
         return $paid;
@@ -138,10 +138,21 @@ class Billing
     /** Invoice numbers run per Indian financial year: INV/2026-27/00001. */
     public static function nextInvoiceNumber(Carbon $date): string
     {
+        return self::nextNumber($date, config('billing.seller.invoice_prefix'), 'number');
+    }
+
+    /** Refunded invoices get a GST credit note with its own series: CN/2026-27/00001. */
+    public static function nextCreditNoteNumber(Carbon $date): string
+    {
+        return self::nextNumber($date, 'CN', 'credit_note_number');
+    }
+
+    private static function nextNumber(Carbon $date, string $series, string $column): string
+    {
         $startYear = $date->month >= 4 ? $date->year : $date->year - 1;
         $fy = $startYear.'-'.substr((string) ($startYear + 1), -2);
-        $prefix = config('billing.seller.invoice_prefix').'/'.$fy.'/';
-        $last = Invoice::withoutGlobalScopes()->where('number', 'like', $prefix.'%')->orderByDesc('id')->value('number');
+        $prefix = $series.'/'.$fy.'/';
+        $last = Invoice::withoutGlobalScopes()->where($column, 'like', $prefix.'%')->orderByDesc($column)->value($column);
         $n = $last ? (int) Str::afterLast($last, '/') + 1 : 1;
 
         return $prefix.str_pad((string) $n, 5, '0', STR_PAD_LEFT);

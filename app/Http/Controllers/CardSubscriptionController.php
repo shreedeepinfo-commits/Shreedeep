@@ -20,30 +20,30 @@ class CardSubscriptionController extends Controller
     {
         $workspace = $this->current->get();
         abort_unless($workspace->requires_card && ! $workspace->reseller_id, 404);
-        $prepaid = $request->input('cycle', 'monthly') !== 'monthly';
         $data = $request->validate([
             'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
-            'cycle' => ['nullable', Rule::in(array_keys(config('billing.cycles')))],
+            'cycle' => ['required', Rule::in(array_keys(config('billing.cycles')))],
             'billing_state' => [$workspace->billing_state ? 'nullable' : 'required', Rule::in(config('billing.states'))],
-            'agree' => [$prepaid ? 'nullable' : 'accepted'],
-        ], ['billing_state.required' => 'Choose your state (needed for the GST invoice).', 'agree.accepted' => 'Please accept the monthly auto-debit to continue.']);
+            'agree' => ['accepted'],
+        ], ['billing_state.required' => 'Choose your state (needed for the GST invoice).', 'agree.accepted' => 'Please accept the payment terms to continue.']);
         if (! CardBilling::gateway()) {
             return back()->withErrors(['plan' => 'Online payment is not set up yet. Please contact support.']);
         }
-        if (! $prepaid && in_array($workspace->cardSubscription()?->status, ['active', 'pending'], true)) {
-            return back()->withErrors(['plan' => 'Your card is already set for monthly payment.']);
+        if (! in_array($data['cycle'], CardBilling::cyclesFor($workspace), true)) {
+            return back()->withErrors(['plan' => 'Your card is already set for auto-debit. You can only move to a longer period.']);
         }
         if (! empty($data['billing_state'])) {
             $workspace->update(['billing_state' => $data['billing_state']]);
         }
-        if ($prepaid) { // 3, 6 or 12 months at once: a normal one-time payment
+
+        if (! CardBilling::autoDebit($data['plan'], $data['cycle'])) {
             $request->merge(['gateway' => CardBilling::gateway()]);
 
             return app(SubscriptionController::class)->checkout($request);
         }
 
         try {
-            $sub = $this->billing->start($workspace, $request->user(), $data['plan']);
+            $sub = $this->billing->start($workspace, $request->user(), $data['plan'], $data['cycle']);
         } catch (Throwable $e) {
             report($e);
 
@@ -52,7 +52,7 @@ class CardSubscriptionController extends Controller
 
         if ($sub->gateway === 'test') {
             $this->billing->authorized($sub);
-            if (! $sub->is_trial) {
+            if ($sub->starts_at->isPast()) {
                 $this->billing->charged($sub, 'test_'.Str::random(12));
             }
 
@@ -73,7 +73,14 @@ class CardSubscriptionController extends Controller
             || ! RazorpaySubscriptions::validSignature($cardSubscription->gateway_id, $data['razorpay_payment_id'], $data['razorpay_signature'])) {
             return redirect()->route('subscription.index')->withErrors(['plan' => 'We could not verify your card yet. If the bank approved it, your plan will start automatically in a few minutes.']);
         }
-        $this->billing->authorized($cardSubscription);
+        try {
+            $this->billing->authorized($cardSubscription);
+        } catch (Throwable $e) {
+            report($e); // an older auto-debit could not be stopped yet: the webhook tries again
+            if (! $cardSubscription->fresh()->authorized_at) {
+                throw $e;
+            }
+        }
 
         return $this->started($cardSubscription);
     }
@@ -95,15 +102,37 @@ class CardSubscriptionController extends Controller
 
         return back()->with('status', match (true) {
             $wasTrial => 'Trial cancelled. Your card will not be charged for the plan.',
-            $stopped => 'Auto-debit cancelled. Your plan works until the end of the month you paid for.',
+            $stopped => 'Auto-debit cancelled. Your plan works until '.$sub->workspace->plan_ends_at?->format('d M Y').'.',
             default => 'Cancellation saved. '.$sub->monthsLeftInCommitment().' more monthly payments are left in your '.$sub->min_months.'-month minimum, then auto-debit stops by itself.',
         });
     }
 
+    /** Larger plans: cancel within the refund window and get the full amount back. */
+    public function refund()
+    {
+        $payment = CardBilling::refundable($this->current->get());
+        if (! $payment) {
+            return back()->withErrors(['plan' => 'The refund period is over for this plan.']);
+        }
+        try {
+            $this->billing->refund($payment);
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->withErrors(['plan' => 'We could not start the refund right now. Your plan is still active. Please try again in a few minutes or contact support.']);
+        }
+
+        return back()->with('status', 'Plan cancelled. ₹'.number_format($payment->total, 2).' is being refunded to the same card or account you paid with. Banks usually take 5 to 7 working days.');
+    }
+
     private function started(CardSubscription $sub)
     {
-        return redirect()->route('subscription.index')->with('status', $sub->is_trial
-            ? 'Card added. Your free trial has started.'
+        if ($sub->is_trial) {
+            return redirect()->route('whatsapp.index')->with('status', 'Card added. Your free trial has started. Now connect your WhatsApp number.');
+        }
+
+        return redirect()->route('subscription.index')->with('status', $sub->starts_at->isFuture()
+            ? 'Card approved. Your '.$sub->planName().' plan for '.$sub->every().' starts on '.$sub->starts_at->format('d M Y').'.'
             : 'Card approved. Your '.$sub->planName().' plan is starting.');
     }
 }
