@@ -94,6 +94,18 @@ class CampaignsProTest extends TestCase
         $this->post("/campaigns/{$campaign->id}/retry")->assertSessionHasErrors('retry');
     }
 
+    public function test_report_shows_an_error_only_for_failed_messages(): void
+    {
+        $campaign = $this->launch();
+        [$a, $b] = Message::where('campaign_id', $campaign->id)->orderBy('id')->get()->all();
+        $a->update(['status' => 'delivered', 'delivered_at' => now()]);
+        $b->update(['status' => 'sent']);
+        $this->get("/campaigns/{$campaign->id}")->assertOk()->assertDontSee('Unknown error');
+
+        $b->update(['status' => 'failed', 'error_code' => '131049', 'error_message' => 'Meta chose not to deliver']);
+        $this->get("/campaigns/{$campaign->id}")->assertOk()->assertSee('Meta chose not to deliver')->assertDontSee('Unknown error');
+    }
+
     public function test_retarget_readers_and_repliers_into_a_list(): void
     {
         $campaign = $this->launch();
