@@ -133,7 +133,8 @@ class CardTrialTest extends TestCase
     {
         $popup = 'Choose your plan and use your 3-day free trial';
         $this->signUp();
-        $this->get('/subscription')->assertOk()->assertSee($popup)->assertSee('id="plans"', false);
+        $this->get('/subscription')->assertOk()->assertSee($popup)
+            ->assertSee('Growth: how do you want to pay?')->assertSee('₹1,768.82 with GST')->assertSee('₹16,977.84 with GST');
         $this->get('/dashboard')->assertOk()->assertSee($popup);
         $this->choose()->assertOk()->assertDontSee($popup); // not over the card page
         $this->approve();
