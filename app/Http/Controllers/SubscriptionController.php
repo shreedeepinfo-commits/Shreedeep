@@ -71,8 +71,8 @@ class SubscriptionController extends Controller
         if ($workspace->reseller_id) {
             return back()->withErrors(['plan' => 'Your plan is managed by '.$workspace->reseller->name.'. Please contact them to renew.']);
         }
-        if ($workspace->requires_card) {
-            return back()->withErrors(['plan' => 'This account pays by monthly card auto-debit. Choose a plan below.']);
+        if ($workspace->requires_card && $data['cycle'] === 'monthly') {
+            return back()->withErrors(['plan' => 'Monthly payment is by card auto-debit. Choose a plan below.']);
         }
         if (! $workspace->billing_state) {
             return back()->withErrors(['billing_state' => 'Please fill your billing details first (needed for the GST invoice).']);
@@ -124,7 +124,14 @@ class SubscriptionController extends Controller
             || ! Razorpay::validPaymentSignature($orderId, $data['razorpay_payment_id'], $data['razorpay_signature'])) {
             return redirect()->route('subscription.index')->withErrors(['plan' => 'We could not verify this payment. If money was taken, it will be confirmed automatically in a few minutes.']);
         }
-        Billing::markPaid($payment, $data['razorpay_payment_id']);
+        try {
+            Billing::markPaid($payment, $data['razorpay_payment_id']);
+        } catch (Throwable $e) {
+            report($e); // paid, but an old auto-debit could not be stopped yet: the webhook tries again
+            if ($payment->fresh()->status !== 'paid') {
+                throw $e;
+            }
+        }
 
         return redirect()->route('subscription.index')->with('status', 'Payment received. Your '.$payment->planName().' plan is active.');
     }

@@ -24,28 +24,33 @@ return [
         'grace_days' => 4, // access stays while Razorpay retries a failed debit (once a day for 3 days)
     ],
 
-    // Discount for paying for several months at once.
+    // Paying for several months at once. Our own customers pay each plan's 'rates' below;
+    // the discount here applies to reseller prices and costs.
     'cycles' => [
         'monthly' => ['label' => 'Monthly', 'months' => 1, 'discount' => 0],
         'quarterly' => ['label' => 'Quarterly', 'months' => 3, 'discount' => 10],
+        'halfyearly' => ['label' => 'Half-yearly', 'months' => 6, 'discount' => 15],
         'yearly' => ['label' => 'Yearly', 'months' => 12, 'discount' => 20],
     ],
 
     'plans' => [
         'starter' => [
             'name' => 'Basic', 'price' => (int) env('PLAN_STARTER_PRICE', 999),
+            'rates' => ['quarterly' => 949, 'halfyearly' => 899, 'yearly' => 799], // rupees per month when paid together
             'tagline' => 'For small shops getting started',
             'limits' => ['numbers' => 1, 'members' => 2, 'contacts' => 5000, 'flows' => 3],
             'features' => ['Bulk campaigns', 'Live chat', 'Templates', 'Basic automations'],
         ],
         'growth' => [
             'name' => 'Growth', 'price' => (int) env('PLAN_GROWTH_PRICE', 1499), 'popular' => true,
+            'rates' => ['quarterly' => 1424, 'halfyearly' => 1349, 'yearly' => 1199],
             'tagline' => 'For growing teams',
             'limits' => ['numbers' => 2, 'members' => 5, 'contacts' => 25000, 'flows' => 15],
             'features' => ['Everything in Basic', 'Chatbot builder', 'Drip & date automations', 'CRM pipeline'],
         ],
         'pro' => [
             'name' => 'Pro', 'price' => (int) env('PLAN_PRO_PRICE', 1999),
+            'rates' => ['quarterly' => 1899, 'halfyearly' => 1799, 'yearly' => 1499],
             'tagline' => 'For agencies and large teams',
             'limits' => ['numbers' => 5, 'members' => 15, 'contacts' => null, 'flows' => null],
             'features' => ['Everything in Growth', 'Unlimited contacts', 'Unlimited chatbots', 'Priority support'],

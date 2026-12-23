@@ -53,7 +53,7 @@
     <div id="cycles" class="inline-flex rounded-xl bg-white border border-slate-200 p-1">
         @foreach ($cycles as $key => $c)
             <button type="button" data-cycle="{{ $key }}" class="cycle-btn px-4 py-2 text-sm font-semibold rounded-lg">
-                {{ $c['label'] }} @if ($c['discount'])<span class="text-xs text-emerald-600">−{{ $c['discount'] }}%</span>@endif
+                {{ $c['label'] }} @if ($reseller && $c['discount'])<span class="text-xs text-emerald-600">−{{ $c['discount'] }}%</span>@endif
             </button>
         @endforeach
     </div>
@@ -183,8 +183,14 @@
         document.querySelectorAll('.cycle-btn').forEach(b => b.className = 'cycle-btn px-4 py-2 text-sm font-semibold rounded-lg ' + (b.dataset.cycle === cycle ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-brand-700'));
         document.querySelectorAll('.price').forEach(p => p.classList.toggle('hidden', p.dataset.cycle !== cycle));
         document.querySelectorAll('.cycle-input').forEach(i => i.value = cycle);
+        document.querySelectorAll('.monthly-only').forEach(e => e.classList.toggle('hidden', cycle !== 'monthly'));
+        document.querySelectorAll('.prepaid-only').forEach(e => e.classList.toggle('hidden', cycle === 'monthly'));
+        document.querySelectorAll('[name=agree]').forEach(i => i.required = cycle === 'monthly');
     }
     document.querySelectorAll('.cycle-btn').forEach(b => b.addEventListener('click', () => setCycle(b.dataset.cycle)));
-    if (document.querySelector('.cycle-btn')) setCycle(@json($workspace->plan_cycle ?: 'monthly'));
+    if (document.querySelector('.cycle-btn')) {
+        const own = @json($workspace->plan_cycle ?: 'monthly');
+        setCycle(document.querySelector(`.cycle-btn[data-cycle="${own}"]`) ? own : document.querySelector('.cycle-btn').dataset.cycle);
+    }
 </script>
 @endpush

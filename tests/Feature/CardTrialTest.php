@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\Workspace;
+use App\Services\Billing\Billing;
 use App\Services\Billing\CardBilling;
 use App\Services\WhatsApp\CloudApiException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,6 +39,7 @@ class CardTrialTest extends TestCase
             $url = $request->url();
 
             return match (true) {
+                str_ends_with($url, '/v1/orders') => Http::response(['id' => 'order_1']),
                 str_ends_with($url, '/v1/plans') => Http::response(['id' => 'plan_1']),
                 str_ends_with($url, '/cancel') => $this->cancelWorks ? Http::response(['status' => 'cancelled']) : Http::response(['error' => ['description' => 'down']], 500),
                 str_ends_with($url, '/v1/subscriptions') => Http::response(['id' => 'sub_'.++$this->subs, 'short_url' => 'https://rzp.io/x']),
@@ -126,7 +128,7 @@ class CardTrialTest extends TestCase
     {
         $this->signUp();
         $this->assertSame('no_card', $this->ws->status());
-        $this->get('/subscription')->assertOk()->assertSee('Start free trial')->assertSee('3 monthly payments')->assertDontSee('Quarterly');
+        $this->get('/subscription')->assertOk()->assertSee('Start free trial')->assertSee('3 monthly payments')->assertSee('1 year');
         $this->get('/dashboard')->assertOk()->assertSee('Add your card to start your free trial');
         $this->post('/groups', ['name' => 'VIP'])->assertRedirect('/subscription');
         $this->assertStringContainsString('no active plan', $this->sendError());
@@ -193,7 +195,7 @@ class CardTrialTest extends TestCase
         $this->assertSame(now()->addMonthNoOverflow()->timestamp, $ws->plan_ends_at->timestamp);
         $this->assertSame(1, Payment::count());
         $this->assertSame(1, Invoice::count());
-        $this->get('/subscription')->assertOk()->assertSee('Visa 1111')->assertSee('2 of 3 minimum months left')->assertDontSee('Start your paid plan now');
+        $this->get('/subscription')->assertOk()->assertSee('Visa 1111')->assertSee('2 of 3 minimum months left')->assertDontSee('Start your paid plan now')->assertSee('Pay for longer and save');
 
         $this->travel(1)->months();
         $this->event('charged', pay: 'pay_2')->assertOk();
@@ -277,6 +279,36 @@ class CardTrialTest extends TestCase
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/sub_1/cancel'));
         $this->assertFalse($this->ws->fresh()->hasTrialMessageLimit());
         $this->choose()->assertSessionHasErrors('plan'); // cannot be billed twice
+    }
+
+    public function test_longer_terms_cost_less_per_month(): void
+    {
+        foreach (['starter' => [999, 949, 899, 799], 'growth' => [1499, 1424, 1349, 1199], 'pro' => [1999, 1899, 1799, 1499]] as $plan => $rates) {
+            $this->assertSame(array_map('floatval', $rates), array_map(fn ($c) => Billing::perMonth($plan, $c), ['monthly', 'quarterly', 'halfyearly', 'yearly']));
+        }
+        $this->assertSame(9588.0, Billing::price('starter', 'yearly'));
+        $this->assertSame(10794.0, Billing::price('pro', 'halfyearly'));
+    }
+
+    public function test_paying_a_year_at_once_starts_the_plan_and_stops_the_monthly_debit(): void
+    {
+        $this->startTrial();
+        $this->post('/subscription/card', ['plan' => 'growth', 'cycle' => 'yearly'])->assertOk()->assertSee('16,977.84');
+        $payment = Payment::firstOrFail();
+        $body = json_encode(['event' => 'payment.captured', 'payload' => ['payment' => ['entity' => ['id' => 'pay_Y', 'order_id' => 'order_1', 'amount' => 1697784]]]]);
+        $pay = fn () => $this->call('POST', '/webhooks/razorpay', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_RAZORPAY_SIGNATURE' => hash_hmac('sha256', $body, 'whsecret')], $body);
+
+        $this->cancelWorks = false; // Razorpay is down: answer with an error so the webhook is sent again
+        $pay()->assertStatus(500);
+        $this->cancelWorks = true;
+        $pay()->assertOk();
+
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertSame(1, Invoice::count());
+        $this->assertSame('cancelled', CardSubscription::first()->status);
+        $ws = $this->ws->fresh();
+        $this->assertEqualsWithDelta(now()->addYear()->timestamp, $ws->plan_ends_at->timestamp, 5);
+        $this->assertFalse($ws->hasTrialMessageLimit());
     }
 
     public function test_existing_customers_and_switched_off_setting_are_untouched(): void

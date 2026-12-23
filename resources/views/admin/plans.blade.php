@@ -14,7 +14,7 @@
             <div class="text-sm text-slate-500">{{ $p['tagline'] }}</div>
             <table class="w-full text-sm mt-4">
                 @foreach ($cycles as $ck => $c)
-                    <tr class="border-b border-slate-100"><td class="py-2">{{ $c['label'] }} @if ($c['discount'])<span class="text-xs text-emerald-600">−{{ $c['discount'] }}%</span>@endif</td><td class="py-2 text-right font-semibold">₹{{ Num::indian(Billing::price($key, $ck)) }}</td></tr>
+                    <tr class="border-b border-slate-100"><td class="py-2">{{ $c['label'] }} @if ($c['months'] > 1)<span class="text-xs text-emerald-600">₹{{ Num::indian(Billing::perMonth($key, $ck)) }}/month</span>@endif</td><td class="py-2 text-right font-semibold">₹{{ Num::indian(Billing::price($key, $ck)) }}</td></tr>
                 @endforeach
             </table>
             <ul class="mt-4 space-y-1.5 text-sm">
@@ -27,6 +27,6 @@
 </div>
 <div class="rounded-2xl bg-brand-50 border border-brand-100 p-5 text-sm text-brand-900">
     Free trial: <b>{{ config('billing.trial_days') }} days</b> with {{ config('billing.plans.'.config('billing.trial_plan').'.name') }} limits.
-    Monthly prices can be changed in <code>.env</code> (<code>PLAN_STARTER_PRICE</code>, <code>PLAN_GROWTH_PRICE</code>, <code>PLAN_PRO_PRICE</code>); limits and features live in <code>config/billing.php</code>.
+    Monthly prices can be changed in <code>.env</code> (<code>PLAN_STARTER_PRICE</code>, <code>PLAN_GROWTH_PRICE</code>, <code>PLAN_PRO_PRICE</code>); longer-term rates, limits and features live in <code>config/billing.php</code>.
 </div>
 @endsection

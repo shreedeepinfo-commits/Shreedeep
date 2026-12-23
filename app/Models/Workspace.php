@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Billing\Billing;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,9 +53,8 @@ class Workspace extends Model
         if (! $this->hasActivePlan()) {
             return 0;
         }
-        $cycle = config('billing.cycles.'.($this->plan_cycle ?: 'monthly'));
 
-        return round(config("billing.plans.{$this->plan}.price") * (100 - ($cycle['discount'] ?? 0)) / 100, 2);
+        return round(Billing::perMonth($this->plan, $this->plan_cycle ?: 'monthly'), 2);
     }
 
     // ---- Subscription ----

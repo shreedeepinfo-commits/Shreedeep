@@ -20,19 +20,26 @@ class CardSubscriptionController extends Controller
     {
         $workspace = $this->current->get();
         abort_unless($workspace->requires_card && ! $workspace->reseller_id, 404);
+        $prepaid = $request->input('cycle', 'monthly') !== 'monthly';
         $data = $request->validate([
             'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
+            'cycle' => ['nullable', Rule::in(array_keys(config('billing.cycles')))],
             'billing_state' => [$workspace->billing_state ? 'nullable' : 'required', Rule::in(config('billing.states'))],
-            'agree' => ['accepted'],
+            'agree' => [$prepaid ? 'nullable' : 'accepted'],
         ], ['billing_state.required' => 'Choose your state (needed for the GST invoice).', 'agree.accepted' => 'Please accept the monthly auto-debit to continue.']);
         if (! CardBilling::gateway()) {
             return back()->withErrors(['plan' => 'Online payment is not set up yet. Please contact support.']);
         }
-        if (in_array($workspace->cardSubscription()?->status, ['active', 'pending'], true)) {
+        if (! $prepaid && in_array($workspace->cardSubscription()?->status, ['active', 'pending'], true)) {
             return back()->withErrors(['plan' => 'Your card is already set for monthly payment.']);
         }
         if (! empty($data['billing_state'])) {
             $workspace->update(['billing_state' => $data['billing_state']]);
+        }
+        if ($prepaid) { // 3, 6 or 12 months at once: a normal one-time payment
+            $request->merge(['gateway' => CardBilling::gateway()]);
+
+            return app(SubscriptionController::class)->checkout($request);
         }
 
         try {

@@ -16,10 +16,16 @@ class Billing
     /** Price before GST for a plan and billing cycle, in rupees. */
     public static function price(string $plan, string $cycle): float
     {
-        $monthly = (int) config("billing.plans.{$plan}.price");
-        $c = config("billing.cycles.{$cycle}");
+        return round(self::perMonth($plan, $cycle) * config("billing.cycles.{$cycle}.months"), 2);
+    }
 
-        return round($monthly * $c['months'] * (100 - $c['discount']) / 100, 2);
+    /** What one month costs in a billing cycle: longer cycles are cheaper. */
+    public static function perMonth(string $plan, string $cycle): float
+    {
+        $monthly = (int) config("billing.plans.{$plan}.price");
+
+        return (float) (config("billing.plans.{$plan}.rates.{$cycle}")
+            ?? $monthly * (100 - config("billing.cycles.{$cycle}.discount")) / 100);
     }
 
     public static function gst(float $amount): float
@@ -65,7 +71,7 @@ class Billing
      */
     public static function markPaid(Payment $payment, ?string $gatewayPaymentId = null, array $meta = [], ?Carbon $periodEnd = null): Payment
     {
-        return DB::transaction(function () use ($payment, $gatewayPaymentId, $meta, $periodEnd) {
+        $paid = DB::transaction(function () use ($payment, $gatewayPaymentId, $meta, $periodEnd) {
             $payment = Payment::withoutGlobalScopes()->lockForUpdate()->find($payment->id);
             if ($payment->status === 'paid') {
                 return $payment;
@@ -84,6 +90,11 @@ class Billing
 
             return $payment;
         });
+        if (! $paid->card_subscription_id) {
+            app(CardBilling::class)->paidInAdvance($paid); // also on a repeated call, so a failed gateway call is tried again
+        }
+
+        return $paid;
     }
 
     public static function markFailed(Payment $payment, array $meta = []): void

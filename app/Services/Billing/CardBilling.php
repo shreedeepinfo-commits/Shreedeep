@@ -139,6 +139,14 @@ class CardBilling
         return true;
     }
 
+    /** Several months were paid at once: the monthly debit must stop, or the customer pays twice. */
+    public function paidInAdvance(Payment $payment): void
+    {
+        CardSubscription::withoutGlobalScopes()->where('workspace_id', $payment->workspace_id)
+            ->whereIn('status', CardSubscription::LIVE)->where('created_at', '<=', $payment->paid_at)
+            ->get()->each(fn (CardSubscription $sub) => $this->stop($sub));
+    }
+
     private function stop(CardSubscription $sub): void
     {
         if ($sub->gateway === 'razorpay') {

@@ -23,7 +23,7 @@ class SubscriptionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['billing.plans.starter.price' => 999, 'billing.plans.growth.price' => 2499, 'billing.plans.pro.price' => 4999]); // fixed here so real price changes do not break the sums
+        config(['billing.plans.starter.price' => 999, 'billing.plans.growth.price' => 2499, 'billing.plans.pro.price' => 4999, 'billing.plans.growth.rates' => [], 'billing.plans.starter.rates' => []]); // fixed here so real price changes do not break the sums
         config([
             'billing.seller.state' => 'Rajasthan',
             'billing.razorpay' => ['key_id' => 'rzp_test_x', 'key_secret' => 'rzsecret', 'webhook_secret' => 'whsecret'],
