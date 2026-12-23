@@ -28,6 +28,7 @@ use App\Http\Controllers\WhatsappSignupBridgeController;
 use App\Http\Controllers\QuickReplyController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\WaProfileController;
 use App\Http\Controllers\WhatsappAccountController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\Webhooks\PaymentWebhookController;
@@ -162,6 +163,12 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::post('/whatsapp/{account}/test', [WhatsappAccountController::class, 'sendTest'])->name('whatsapp.test');
         Route::post('/whatsapp/{account}/refresh', [WhatsappAccountController::class, 'refresh'])->name('whatsapp.refresh');
         Route::delete('/whatsapp/{account}', [WhatsappAccountController::class, 'destroy'])->name('whatsapp.destroy');
+
+        Route::get('/whatsapp-profile', [WaProfileController::class, 'index'])->name('wa-profile.index');
+        Route::get('/whatsapp-profile/{account}', [WaProfileController::class, 'edit'])->name('wa-profile.edit');
+        Route::put('/whatsapp-profile/{account}', [WaProfileController::class, 'update'])->middleware('throttle:20,1')->name('wa-profile.update');
+        Route::post('/whatsapp-profile/{account}/name', [WaProfileController::class, 'requestName'])->middleware('throttle:10,1')->name('wa-profile.name');
+        Route::post('/whatsapp-profile/{account}/name/apply', [WaProfileController::class, 'applyName'])->middleware('throttle:5,1')->name('wa-profile.name.apply');
 
         Route::post('/contacts/import', [ContactController::class, 'import'])->name('contacts.import');
         Route::post('/contacts/paste', [ContactController::class, 'paste'])->name('contacts.paste');

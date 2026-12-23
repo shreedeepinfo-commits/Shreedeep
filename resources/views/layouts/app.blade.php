@@ -30,6 +30,7 @@
             ['Team Management', 'team.index', 'team'],
             ['Analytics', 'analytics.index', 'chart'],
             ['Subscription', 'subscription.index', 'card'],
+            ['WhatsApp Profile', 'wa-profile.index', 'whatsapp'],
             ['WhatsApp Settings', 'whatsapp.index', 'cog'],
             ['Help & Support', 'support.index', 'help'],
         ],
