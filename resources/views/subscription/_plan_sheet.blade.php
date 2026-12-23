@@ -9,7 +9,7 @@
     $rules = config('billing.card_trial');
     $plans = config('billing.plans');
     $offered = collect(config('billing.cycles'))->only(CardBilling::cyclesFor($ws));
-    $chosen = $offered->keys()->last(); // the longest period has the lowest monthly price, the one shown on the plan cards
+    $chosen = $offered->keys()->first(); // the shortest period: starts with the free trial
     $trialOffer = CardBilling::trialAvailable($ws);
     $later = ! $trialOffer && $ws->hasActivePlan() ? $ws->plan_ends_at : null; // the new period waits for the paid time to end
     $popup = $ws->needsFirstCard() && ! session('impersonator_id');
