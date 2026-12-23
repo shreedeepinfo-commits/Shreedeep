@@ -71,9 +71,12 @@ class Campaign extends Model
         return (float) (config('whatsapp.rates')[strtoupper((string) $category)] ?? config('whatsapp.rates.MARKETING'));
     }
 
+    /** Meta bills only delivered messages: the whole audience before the start, the delivered ones after it. */
     public function estimatedCost(): float
     {
-        return round($this->total * self::rate($this->template?->category), 2);
+        $billable = $this->started_at ? $this->messages()->whereIn('status', ['delivered', 'read'])->count() : $this->total;
+
+        return round($billable * self::rate($this->template?->category), 2);
     }
 
     /** Failed messages that may be sent once more (temporary Meta errors, not retried before). */

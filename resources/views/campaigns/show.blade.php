@@ -19,7 +19,7 @@
             <div class="flex flex-wrap items-center gap-2 mt-3">
                 <span class="bg-white rounded-full px-1">@include('campaigns.status', ['status' => $campaign->status])</span>
                 @if ($campaign->scheduled_at)<span class="text-xs px-3 py-1 rounded-full bg-white/10">📅 {{ $campaign->scheduled_at->format('d M Y, h:i A') }}</span>@endif
-                <span class="text-xs px-3 py-1 rounded-full bg-white/10">≈ ₹{{ \App\Support\Num::indian($campaign->estimatedCost()) }} Meta charge</span>
+                <span class="text-xs px-3 py-1 rounded-full bg-white/10">≈ ₹{{ number_format($campaign->estimatedCost(), 2) }} Meta charge (estimate)</span>
             </div>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -92,7 +92,7 @@
                         <td class="px-5 py-3 text-xs text-slate-500">{{ $m->sent_at?->format('d M, h:i A') }}</td>
                         <td class="px-5 py-3 text-xs text-slate-500">{{ $m->delivered_at?->format('h:i A') }}</td>
                         <td class="px-5 py-3 text-xs text-slate-500">{{ $m->read_at?->format('h:i A') }}</td>
-                        <td class="px-5 py-3 text-xs text-red-600 max-w-xs">{{ \App\Support\MetaErrors::explain($m->error_code, $m->error_message) }}</td>
+                        <td class="px-5 py-3 text-xs text-red-600 max-w-xs">@if ($m->status === 'failed'){{ \App\Support\MetaErrors::explain($m->error_code, $m->error_message) }}@endif</td>
                     </tr>
                 @empty
                     <tr><td colspan="6" class="px-5 py-10 text-center text-slate-400">No recipients here.</td></tr>

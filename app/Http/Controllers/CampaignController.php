@@ -212,7 +212,12 @@ class CampaignController extends Controller
     public function show(Request $request, Campaign $campaign)
     {
         $messages = $campaign->messages()->with('contact')
-            ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
+            ->when($request->query('status'), fn ($q, $s) => $q->whereIn('status', match ($s) {
+                // Same rule as Campaign::stats(), so each list matches the number on its tile.
+                'sent' => ['sent', 'delivered', 'read'],
+                'delivered' => ['delivered', 'read'],
+                default => [$s],
+            }))
             ->orderBy('id')->paginate(50)->withQueryString();
         $errors = $campaign->messages()->where('status', 'failed')
             ->selectRaw('error_code, error_message, count(*) as c')->groupBy('error_code', 'error_message')->orderByDesc('c')->limit(5)->get();
