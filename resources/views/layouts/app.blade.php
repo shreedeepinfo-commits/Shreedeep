@@ -15,7 +15,7 @@
         'Messaging' => [
             ['Campaigns', 'campaigns.index', 'megaphone'],
             ['Templates', 'templates.index', 'document'],
-            ['Contacts & CRM', 'contacts.index', 'users'],
+            [($currentWorkspace ?? null)?->hasCrm() ?? true ? 'Contacts & CRM' : 'Contacts', 'contacts.index', 'users'],
         ],
         'Automation' => [
             ['Chatbot Builder', 'flows.index', 'bot'],

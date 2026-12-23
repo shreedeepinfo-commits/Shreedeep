@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CardSubscription;
+use App\Models\Contact;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
@@ -128,7 +129,7 @@ class CardTrialTest extends TestCase
     {
         $this->signUp();
         $this->assertSame('no_card', $this->ws->status());
-        $this->get('/subscription')->assertOk()->assertSee('Start free trial')->assertSee('3 monthly payments')->assertSee('1 year');
+        $this->get('/subscription')->assertOk()->assertSee('Start free trial')->assertSee('3 monthly payments')->assertSee('1 year')->assertSee('2 years');
         $this->get('/dashboard')->assertOk()->assertSee('Add your card to start your free trial');
         $this->post('/groups', ['name' => 'VIP'])->assertRedirect('/subscription');
         $this->assertStringContainsString('no active plan', $this->sendError());
@@ -281,11 +282,34 @@ class CardTrialTest extends TestCase
         $this->choose()->assertSessionHasErrors('plan'); // cannot be billed twice
     }
 
+    public function test_crm_is_only_in_the_pro_plan_for_card_customers(): void
+    {
+        $this->startTrial(); // Growth
+        $contact = Contact::create(['workspace_id' => $this->ws->id, 'phone' => '919800000001', 'name' => 'Ravi']);
+        $this->nextRequest();
+        $this->get('/crm/pipeline')->assertRedirect('/subscription')->assertSessionHasErrors('plan');
+        $this->get('/crm/follow-ups')->assertRedirect('/subscription');
+        $this->get('/contacts')->assertOk()->assertSee('Ravi')->assertDontSee('Pipeline')->assertDontSee('Contacts & CRM');
+        $this->get("/contacts/{$contact->id}")->assertOk()->assertDontSee('Deal value');
+        $this->post("/contacts/{$contact->id}/lead", ['lead_status' => 'won', 'opt_in_source' => 'Walk-in'])->assertRedirect();
+        $this->assertSame(['new', 'Walk-in'], [$contact->fresh()->lead_status, $contact->fresh()->opt_in_source]);
+
+        $this->ws->fresh()->forceFill(['plan' => 'pro', 'plan_ends_at' => now()->addMonth()])->save();
+        $this->nextRequest();
+        $this->get('/crm/pipeline')->assertOk();
+        $this->get("/contacts/{$contact->id}")->assertOk()->assertSee('Deal value');
+
+        $this->ws->fresh()->forceFill(['plan' => 'growth', 'requires_card' => false])->save(); // a customer from before card billing
+        $this->nextRequest();
+        $this->get('/crm/pipeline')->assertOk();
+    }
+
     public function test_longer_terms_cost_less_per_month(): void
     {
-        foreach (['starter' => [999, 949, 899, 799], 'growth' => [1499, 1424, 1349, 1199], 'pro' => [1999, 1899, 1799, 1499]] as $plan => $rates) {
-            $this->assertSame(array_map('floatval', $rates), array_map(fn ($c) => Billing::perMonth($plan, $c), ['monthly', 'quarterly', 'halfyearly', 'yearly']));
+        foreach (['starter' => [999, 949, 899, 799, 639], 'growth' => [1499, 1424, 1349, 1199, 959], 'pro' => [1999, 1899, 1799, 1499, 1199]] as $plan => $rates) {
+            $this->assertSame(array_map('floatval', $rates), array_map(fn ($c) => Billing::perMonth($plan, $c), ['monthly', 'quarterly', 'halfyearly', 'yearly', 'biennial']));
         }
+        $this->assertSame(15336.0, Billing::price('starter', 'biennial'));
         $this->assertSame(9588.0, Billing::price('starter', 'yearly'));
         $this->assertSame(10794.0, Billing::price('pro', 'halfyearly'));
     }

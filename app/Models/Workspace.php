@@ -114,6 +114,12 @@ class Workspace extends Model
         return $this->hasActivePlan() ? $this->plan : ($this->cardSubscription()?->plan ?? config('billing.trial_plan'));
     }
 
+    /** Pipeline and follow-ups. Customers from before card billing keep them on every plan. */
+    public function hasCrm(): bool
+    {
+        return ! $this->requires_card || config("billing.plans.{$this->planKey()}.crm", false);
+    }
+
     public function planName(): string
     {
         return $this->hasActivePlan() ? config("billing.plans.{$this->plan}.name") : match (true) {

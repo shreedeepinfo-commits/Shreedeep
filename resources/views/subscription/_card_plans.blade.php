@@ -73,7 +73,7 @@
             <input type="hidden" name="cycle" class="cycle-input" value="{{ $first }}">
             <div class="flex flex-wrap rounded-xl bg-white border border-slate-200 p-1 mb-4 w-fit">
                 @foreach ($offered as $ck => $c)
-                    <button type="button" data-cycle="{{ $ck }}" class="cycle-btn px-4 py-2 text-sm font-semibold rounded-lg">{{ $c['months'] === 1 ? '1 month' : ($c['months'] === 12 ? '1 year' : $c['months'].' months') }}</button>
+                    <button type="button" data-cycle="{{ $ck }}" class="cycle-btn px-4 py-2 text-sm font-semibold rounded-lg">{{ match (true) { $c['months'] === 1 => '1 month', $c['months'] === 12 => '1 year', $c['months'] % 12 === 0 => ($c['months'] / 12).' years', default => $c['months'].' months' } }}</button>
                 @endforeach
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">

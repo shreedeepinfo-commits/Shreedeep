@@ -138,9 +138,9 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
     Route::resource('contacts', ContactController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
     Route::post('/contacts/{contact}/lead', [ContactController::class, 'lead'])->name('contacts.lead');
     Route::post('/contacts/{contact}/notes', [ContactController::class, 'note'])->name('contacts.notes.store');
-    Route::get('/crm/pipeline', [CrmController::class, 'pipeline'])->name('crm.pipeline');
-    Route::get('/crm/follow-ups', [CrmController::class, 'followUps'])->name('crm.followups');
-    Route::post('/crm/follow-ups/{contact}/done', [CrmController::class, 'done'])->name('crm.followups.done');
+    Route::get('/crm/pipeline', [CrmController::class, 'pipeline'])->middleware('crm')->name('crm.pipeline');
+    Route::get('/crm/follow-ups', [CrmController::class, 'followUps'])->middleware('crm')->name('crm.followups');
+    Route::post('/crm/follow-ups/{contact}/done', [CrmController::class, 'done'])->middleware('crm')->name('crm.followups.done');
 
     Route::get('/inbox', [InboxController::class, 'index'])->name('inbox.index');
     Route::get('/inbox/poll', [InboxController::class, 'poll'])->name('inbox.poll');

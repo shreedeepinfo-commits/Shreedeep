@@ -31,29 +31,31 @@ return [
         'quarterly' => ['label' => 'Quarterly', 'months' => 3, 'discount' => 10],
         'halfyearly' => ['label' => 'Half-yearly', 'months' => 6, 'discount' => 15],
         'yearly' => ['label' => 'Yearly', 'months' => 12, 'discount' => 20],
+        'biennial' => ['label' => '2 years', 'months' => 24, 'discount' => 36], // 20% below yearly
     ],
 
     'plans' => [
         'starter' => [
             'name' => 'Basic', 'price' => (int) env('PLAN_STARTER_PRICE', 999),
-            'rates' => ['quarterly' => 949, 'halfyearly' => 899, 'yearly' => 799], // rupees per month when paid together
+            'rates' => ['quarterly' => 949, 'halfyearly' => 899, 'yearly' => 799, 'biennial' => 639], // rupees per month when paid together
             'tagline' => 'For small shops getting started',
             'limits' => ['numbers' => 1, 'members' => 2, 'contacts' => 5000, 'flows' => 3],
             'features' => ['Bulk campaigns', 'Live chat', 'Templates', 'Basic automations'],
         ],
         'growth' => [
             'name' => 'Growth', 'price' => (int) env('PLAN_GROWTH_PRICE', 1499), 'popular' => true,
-            'rates' => ['quarterly' => 1424, 'halfyearly' => 1349, 'yearly' => 1199],
+            'rates' => ['quarterly' => 1424, 'halfyearly' => 1349, 'yearly' => 1199, 'biennial' => 959],
             'tagline' => 'For growing teams',
             'limits' => ['numbers' => 2, 'members' => 5, 'contacts' => 25000, 'flows' => 15],
-            'features' => ['Everything in Basic', 'Chatbot builder', 'Drip & date automations', 'CRM pipeline'],
+            'features' => ['Everything in Basic', 'Chatbot builder', 'Drip & date automations'],
         ],
         'pro' => [
             'name' => 'Pro', 'price' => (int) env('PLAN_PRO_PRICE', 1999),
-            'rates' => ['quarterly' => 1899, 'halfyearly' => 1799, 'yearly' => 1499],
+            'rates' => ['quarterly' => 1899, 'halfyearly' => 1799, 'yearly' => 1499, 'biennial' => 1199],
+            'crm' => true,
             'tagline' => 'For agencies and large teams',
             'limits' => ['numbers' => 5, 'members' => 15, 'contacts' => null, 'flows' => null],
-            'features' => ['Everything in Growth', 'Unlimited contacts', 'Unlimited chatbots', 'Priority support'],
+            'features' => ['Everything in Growth', 'CRM: pipeline & follow-ups', 'Unlimited contacts', 'Unlimited chatbots', 'Priority support'],
         ],
     ],
 

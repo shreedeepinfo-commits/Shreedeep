@@ -44,7 +44,7 @@
                     <input type="number" step="1" min="0" name="prices[{{ $key }}]" value="{{ old("prices.$key", $me->price($key)) }}" required class="{{ $in }}">
                 </div>
             @endforeach
-            <p class="text-xs text-slate-500">Quarterly, half-yearly and yearly discounts ({{ collect(config('billing.cycles'))->pluck('discount')->filter()->map(fn ($d) => $d.'%')->join(', ') }}) apply on both your price and your cost. Collect payment from your customers your own way.</p>
+            <p class="text-xs text-slate-500">Discounts for longer billing ({{ collect(config('billing.cycles'))->pluck('discount')->filter()->map(fn ($d) => $d.'%')->join(', ') }}) apply on both your price and your cost. Collect payment from your customers your own way.</p>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
             <div class="font-semibold">Wallet alert</div>
