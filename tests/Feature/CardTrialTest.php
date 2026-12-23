@@ -575,4 +575,14 @@ class CardTrialTest extends TestCase
         }
         $this->actingAs($ws->owner)->get('/dashboard')->assertOk()->assertDontSee('id="plan-sheet"', false);
     }
+
+    public function test_billing_details_are_optional_when_the_owner_makes_invoices_by_hand(): void
+    {
+        config(['billing.auto_invoice' => false]);
+        $this->signUp();
+        $this->get('/subscription')->assertOk()->assertDontSee('for the GST invoice');
+        $this->post('/subscription/card', ['plan' => 'starter', 'cycle' => 'monthly', 'agree' => 1])->assertOk()->assertSee('sub_1');
+        $this->post('/subscription/card', ['plan' => 'pro', 'cycle' => 'biennial', 'agree' => 1])->assertOk()->assertSee('order_1');
+        $this->put('/subscription/billing', ['billing_name' => '', 'billing_state' => ''])->assertSessionHasNoErrors();
+    }
 }

@@ -68,7 +68,7 @@
                 @if ($trialOffer && $trialPeriods($key)->isNotEmpty())
                     <p data-when="once" class="mt-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 text-sm">This period is paid today. Want {{ $rules['days'] }} days free first? Choose {{ $trialPeriods($key)->join(', ', ' or ') }}.</p>
                 @endif
-                @if (! $ws->billing_state)
+                @if (config('billing.auto_invoice') && ! $ws->billing_state)
                     <label class="block mt-4 text-sm"><span class="font-medium">Your state (for the GST invoice)</span>
                         <select name="billing_state" required class="mt-1.5 w-full border border-slate-200 rounded-xl px-3 py-2.5">
                             <option value="">Choose…</option>

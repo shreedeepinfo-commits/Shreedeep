@@ -125,15 +125,15 @@
     <form method="POST" action="{{ route('subscription.billing') }}" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
         @csrf @method('PUT')
         <div>
-            <div class="font-semibold">Billing details</div>
+            <div class="font-semibold">Billing details @unless (config('billing.auto_invoice'))<span class="text-slate-400 font-normal">(optional)</span>@endunless</div>
             <p class="text-xs text-slate-500">Shown on your GST invoice. Add your GSTIN to claim input tax credit.</p>
         </div>
-        <div><label class="{{ $label }}">Business name</label><input name="billing_name" value="{{ old('billing_name', $workspace->billing_name ?: $workspace->name) }}" required class="{{ $input }}"></div>
+        <div><label class="{{ $label }}">Business name</label><input name="billing_name" value="{{ old('billing_name', $workspace->billing_name ?: $workspace->name) }}" @required(config('billing.auto_invoice')) class="{{ $input }}"></div>
         <div><label class="{{ $label }}">GSTIN <span class="text-slate-400 font-normal">(optional)</span></label><input name="billing_gstin" value="{{ old('billing_gstin', $workspace->billing_gstin) }}" maxlength="15" placeholder="08ABCDE1234F1Z5" class="{{ $input }} uppercase"></div>
         <div><label class="{{ $label }}">Address</label><textarea name="billing_address" rows="2" class="{{ $input }}">{{ old('billing_address', $workspace->billing_address) }}</textarea></div>
         <div>
             <label class="{{ $label }}">State</label>
-            <select name="billing_state" required class="{{ $input }}">
+            <select name="billing_state" @required(config('billing.auto_invoice')) class="{{ $input }}">
                 <option value="">Choose…</option>
                 @foreach (config('billing.states') as $st)<option @selected(old('billing_state', $workspace->billing_state) === $st)>{{ $st }}</option>@endforeach
             </select>

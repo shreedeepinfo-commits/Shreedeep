@@ -23,7 +23,7 @@ class CardSubscriptionController extends Controller
         $data = $request->validate([
             'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
             'cycle' => ['required', Rule::in(array_keys(config('billing.cycles')))],
-            'billing_state' => [$workspace->billing_state ? 'nullable' : 'required', Rule::in(config('billing.states'))],
+            'billing_state' => [config('billing.auto_invoice') && ! $workspace->billing_state ? 'required' : 'nullable', Rule::in(config('billing.states'))],
             'agree' => ['accepted'],
         ], ['billing_state.required' => 'Choose your state (needed for the GST invoice).', 'agree.accepted' => 'Please accept the payment terms to continue.']);
         if (! CardBilling::gateway()) {
