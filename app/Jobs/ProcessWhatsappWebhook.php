@@ -9,13 +9,17 @@ use App\Models\ContactNote;
 use App\Models\Workspace;
 use App\Models\Message;
 use App\Models\MessageTemplate;
+use App\Models\WaForm;
 use App\Models\WebhookEvent;
 use App\Models\WhatsappAccount;
 use App\Services\Automations\AutomationEngine;
 use App\Services\Flows\FlowEngine;
+use App\Services\WaForms\FormPublisher;
+use App\Services\WaForms\FormReplies;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class ProcessWhatsappWebhook implements ShouldQueue
@@ -49,6 +53,7 @@ class ProcessWhatsappWebhook implements ShouldQueue
                     match ($change['field'] ?? null) {
                         'messages' => $this->handleMessages($value),
                         'message_template_status_update' => $this->handleTemplateStatus($value),
+                        'flows' => $this->handleFormStatus($value),
                         'phone_number_quality_update' => $this->handleQuality($value),
                         default => null,
                     };
@@ -130,7 +135,10 @@ class ProcessWhatsappWebhook implements ShouldQueue
             || ! Message::withoutGlobalScopes()->where('contact_id', $contact->id)->where('direction', 'in')->exists();
 
         $type = $in['type'] ?? 'unknown';
-        $body = match ($type) {
+        $formReplies = app(FormReplies::class);
+        $isFormReply = FormReplies::isReply($in);
+        $form = $isFormReply ? $formReplies->findForm($account, $in) : null;
+        $body = $isFormReply ? $formReplies->summary($form, $in) : match ($type) {
             'text' => $in['text']['body'] ?? '',
             'button' => $in['button']['text'] ?? '',
             'interactive' => $in['interactive']['button_reply']['title'] ?? $in['interactive']['list_reply']['title'] ?? '',
@@ -177,13 +185,27 @@ class ProcessWhatsappWebhook implements ShouldQueue
         ]);
         // Use WhatsApp's send time; it decides the 24-hour reply window.
         $message->created_at = $sentAt;
-        $message->save();
+        DB::transaction(function () use ($message, $form, $formReplies, $contact, $in) {
+            $message->save();
+            if ($form) {
+                $formReplies->record($form, $contact, $message, $in);
+            }
+        });
 
         if (! $contact->blocked_at) {
             $this->autoAssign($account, $contact);
         }
 
         MessageReceived::dispatch($message);
+
+        // A submitted form gets the form's own thank-you, not a chatbot or automatic reply.
+        if ($isFormReply) {
+            if ($form && ! $contact->blocked_at) {
+                $formReplies->sendThankYou($form, $account, $contact);
+            }
+
+            return;
+        }
 
         // Chatbot flows first, then automatic replies (not for opt-out/opt-in keywords).
         if (! $contact->blocked_at && ! in_array($keyword, self::OPT_OUT_WORDS, true) && ! in_array($keyword, self::OPT_IN_WORDS, true)) {
@@ -221,6 +243,15 @@ class ProcessWhatsappWebhook implements ShouldQueue
                 'status' => $value['event'],
                 'rejected_reason' => $reason && $reason !== 'NONE' ? $reason : null,
             ]);
+        }
+    }
+
+    /** Meta slowed, blocked or stopped a WhatsApp Flow (or it was published in WhatsApp Manager). */
+    private function handleFormStatus(array $value): void
+    {
+        $form = WaForm::withoutGlobalScopes()->where('meta_flow_id', (string) ($value['flow_id'] ?? ''))->first();
+        if ($form && ($value['event'] ?? null) === 'FLOW_STATUS_CHANGE' && ! empty($value['new_status'])) {
+            app(FormPublisher::class)->saveStatus($form, (string) $value['new_status']);
         }
     }
 

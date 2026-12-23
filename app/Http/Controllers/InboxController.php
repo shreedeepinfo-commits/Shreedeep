@@ -7,7 +7,9 @@ use App\Models\ContactNote;
 use App\Models\Message;
 use App\Models\QuickReply;
 use App\Models\User;
+use App\Models\WaForm;
 use App\Models\WhatsappAccount;
+use App\Services\WaForms\FormReplies;
 use App\Services\WhatsApp\CloudApiException;
 use App\Support\CurrentWorkspace;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,7 +59,8 @@ class InboxController extends Controller
             'thread' => $contact ? $this->thread($contact) : collect(),
             'members' => $this->members(),
             'quickReplies' => QuickReply::orderBy('shortcut')->get(),
-            'account' => $contact ? $this->accountFor($contact) : null,
+            'account' => $account = $contact ? $this->accountFor($contact) : null,
+            'forms' => $account ? $this->formsFor($account) : collect(),
         ];
 
         return view('inbox.index', $data);
@@ -107,15 +110,9 @@ class InboxController extends Controller
             'file' => ['nullable', 'file', 'max:'.(25 * 1024)],
         ]);
 
-        if ($contact->blocked_at) {
-            return $this->fail($request, 'This number is blacklisted. Remove it from the blacklist in Contacts & CRM to message it.');
-        }
-        if ($contact->windowSecondsLeft() <= 0) {
-            return $this->fail($request, 'The 24-hour window is closed. Send an approved template from Campaigns to restart the chat.');
-        }
         $account = $this->accountFor($contact);
-        if (! $account) {
-            return $this->fail($request, 'Connect a WhatsApp number first.');
+        if ($problem = $this->cannotSend($contact, $account)) {
+            return $this->fail($request, $problem);
         }
 
         $body = trim((string) $request->input('body'));
@@ -163,6 +160,59 @@ class InboxController extends Controller
             'sent_at' => now(),
         ]);
 
+        return $this->sent($request, $contact, $message);
+    }
+
+    /** Send a published WhatsApp Flow (form) into the chat. */
+    public function sendForm(Request $request, Contact $contact)
+    {
+        $this->authorizeChat($contact);
+        $account = $this->accountFor($contact);
+        if ($problem = $this->cannotSend($contact, $account)) {
+            return $this->fail($request, $problem);
+        }
+        $form = $this->formsFor($account)->firstWhere('id', $request->integer('form_id'));
+        if (! $form) {
+            return $this->fail($request, 'This form is not live for the WhatsApp number of this chat.');
+        }
+
+        try {
+            $result = $account->api()->sendFlow($account->phone_number_id, $contact->phone, $form->message, $form->button, $form->meta_flow_id, FormReplies::token($form));
+        } catch (CloudApiException $e) {
+            return $this->fail($request, 'Send failed: '.$e->getMessage());
+        } catch (ConnectionException) {
+            return $this->fail($request, 'Could not reach WhatsApp. Check the internet connection and try again.');
+        }
+
+        return $this->sent($request, $contact, Message::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $contact->id,
+            'user_id' => $request->user()->id,
+            'direction' => 'out',
+            'wamid' => $result['messages'][0]['id'] ?? null,
+            'phone' => $contact->phone,
+            'type' => 'interactive',
+            'body' => $form->message."\n[".$form->button.']',
+            'payload' => ['wa_form_id' => $form->id], // links the customer's answers to this form
+            'status' => 'sent',
+            'sent_at' => now(),
+        ]));
+    }
+
+    /** Why nothing can be sent to this contact right now, or null. */
+    private function cannotSend(Contact $contact, ?WhatsappAccount $account): ?string
+    {
+        return match (true) {
+            (bool) $contact->blocked_at => 'This number is blacklisted. Remove it from the blacklist in Contacts & CRM to message it.',
+            $contact->windowSecondsLeft() <= 0 => 'The 24-hour window is closed. Send an approved template from Campaigns to restart the chat.',
+            ! $account => 'Connect a WhatsApp number first.',
+            default => null,
+        };
+    }
+
+    /** Update the chat after a message went out and answer the browser. */
+    private function sent(Request $request, Contact $contact, Message $message)
+    {
         $contact->last_message_at = now();
         $contact->chat_status ??= 'open';
         if (! $contact->assigned_user_id) {
@@ -337,6 +387,13 @@ class InboxController extends Controller
         $lastIn = Message::where('contact_id', $contact->id)->where('direction', 'in')->latest('id')->first();
 
         return $lastIn?->whatsappAccount ?? WhatsappAccount::where('status', 'connected')->first() ?? WhatsappAccount::first();
+    }
+
+    /** Live forms that belong to this number's WhatsApp Business account. */
+    private function formsFor(WhatsappAccount $account)
+    {
+        return WaForm::where('waba_id', $account->waba_id)->whereNotNull('meta_flow_id')
+            ->whereIn('status', WaForm::SENDABLE)->orderBy('name')->get();
     }
 
     private function activity(Contact $contact, User $user, string $text): void

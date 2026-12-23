@@ -20,7 +20,7 @@
         'Automation' => [
             ['Chatbot Builder', 'flows.index', 'bot'],
             ['Automations', 'automations.index', 'bolt'],
-            ['WhatsApp Flows', ['soon', 'whatsapp-flows'], 'form'],
+            ['WhatsApp Flows', 'wa-forms.index', 'form'],
         ],
         'Developers' => [
             ['Integrations', 'integrations.index', 'plug'],
@@ -59,15 +59,13 @@
                     @if ($section !== '')<div class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-brand-400">{{ $section }}</div>@endif
                     @foreach ($items as [$label, $route, $icon])
                         @php
-                            $soon = is_array($route);
-                            $url = $soon ? route($route[0], $route[1]) : route($route);
-                            $active = $soon ? request()->is('soon/'.$route[1]) : request()->routeIs(Str::before($route, '.').'*');
+                            $url = route($route);
+                            $active = request()->routeIs(Str::before($route, '.').'*');
                         @endphp
                         <a href="{{ $url }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm mb-0.5 transition
                             {{ $active ? 'bg-brand-600 text-white font-semibold shadow-lg shadow-brand-900/50' : 'hover:bg-white/5 hover:text-white' }}">
                             <x-icon :name="$icon" />
                             <span class="flex-1">{{ $label }}</span>
-                            @if ($soon)<span class="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-brand-200">Soon</span>@endif
                             @if ($route === 'inbox.index' && ($topBar['unread'] ?? 0) > 0)<span class="text-[11px] min-w-5 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white font-semibold text-center">{{ $topBar['unread'] }}</span>@endif
                         </a>
                     @endforeach
