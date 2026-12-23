@@ -73,7 +73,10 @@ class MediaSender
         if ($cached = Cache::get($key)) {
             try {
                 return $send($cached);
-            } catch (CloudApiException) {
+            } catch (CloudApiException $e) {
+                if ($e->getCode() === 402) {
+                    throw $e; // plan or trial limit, not a problem with the file
+                }
                 Cache::forget($key); // media id expired or was deleted: upload again below
             }
         }

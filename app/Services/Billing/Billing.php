@@ -63,15 +63,18 @@ class Billing
     /**
      * Mark an order paid (safe to call twice: webhook + browser return), extend the plan and issue the invoice.
      */
-    public static function markPaid(Payment $payment, ?string $gatewayPaymentId = null, array $meta = []): Payment
+    public static function markPaid(Payment $payment, ?string $gatewayPaymentId = null, array $meta = [], ?Carbon $periodEnd = null): Payment
     {
-        return DB::transaction(function () use ($payment, $gatewayPaymentId, $meta) {
+        return DB::transaction(function () use ($payment, $gatewayPaymentId, $meta, $periodEnd) {
             $payment = Payment::withoutGlobalScopes()->lockForUpdate()->find($payment->id);
             if ($payment->status === 'paid') {
                 return $payment;
             }
             $workspace = Workspace::lockForUpdate()->find($payment->workspace_id);
             [$from, $to] = self::extend($workspace, $payment->plan, $payment->cycle);
+            if ($periodEnd?->isFuture()) { // card subscription: follow the gateway's billing dates exactly
+                $workspace->forceFill(['plan_ends_at' => $to = $periodEnd])->save();
+            }
 
             $payment->update([
                 'status' => 'paid', 'paid_at' => now(), 'gateway_payment_id' => $gatewayPaymentId ?? $payment->gateway_payment_id,

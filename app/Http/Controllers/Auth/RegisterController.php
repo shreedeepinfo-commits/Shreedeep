@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Support\Branding;
 use App\Http\Controllers\Controller;
+use App\Services\Billing\CardBilling;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -35,6 +36,8 @@ class RegisterController extends Controller
             $workspace = $user->createWorkspace($data['company']);
             if ($reseller = app(Branding::class)->reseller()) { // signed up on a reseller's white-label domain
                 $workspace->forceFill(['reseller_id' => $reseller->id, 'trial_ends_at' => now()->addDays($reseller->trial_days)])->save();
+            } elseif (CardBilling::enabled()) {
+                CardBilling::requireCard($workspace);
             }
 
             return $user;
@@ -43,6 +46,6 @@ class RegisterController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('dashboard');
+        return redirect()->route($user->currentWorkspace->requires_card ? 'subscription.index' : 'dashboard');
     }
 }

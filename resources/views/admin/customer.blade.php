@@ -107,6 +107,20 @@
             <x-btn variant="outline">Save note</x-btn>
         </form>
 
+        @if ($cardSub = $w->cardSubscription())
+            <div class="{{ $card }}">
+                <div class="font-semibold">Card auto-debit</div>
+                <div class="text-sm text-slate-600 mt-2 space-y-0.5">
+                    <div>{{ $cardSub->planName() }} · ₹{{ number_format($cardSub->total, 2) }} per month {{ $cardSub->card }}</div>
+                    <div>Status: <b>{{ ['trial' => 'Free trial', 'active' => 'On', 'pending' => 'Debit failed, retrying', 'halted' => 'Stopped after failed debits', 'cancelled' => 'Cancelled'][$cardSub->status] ?? $cardSub->status }}</b></div>
+                    <div>Next debit: {{ $cardSub->nextDebitAt()?->format('d M Y') ?? 'None' }}</div>
+                    <div>Paid months: {{ $cardSub->paidMonths() }} @if ($cardSub->min_months) of {{ $cardSub->min_months }} minimum @endif</div>
+                    @if ($w->hasTrialMessageLimit())<div>Trial messages: {{ $w->trial_messages_used }} / {{ $w->trial_message_limit }}</div>@endif
+                    @if ($cardSub->cancel_requested_at)<div>Customer asked to cancel on {{ $cardSub->cancel_requested_at->format('d M Y') }}</div>@endif
+                </div>
+            </div>
+        @endif
+
         <div class="{{ $card }}">
             <div class="font-semibold">Billing details</div>
             <div class="text-sm text-slate-600 mt-2 space-y-0.5">

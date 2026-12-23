@@ -71,6 +71,9 @@ class SubscriptionController extends Controller
         if ($workspace->reseller_id) {
             return back()->withErrors(['plan' => 'Your plan is managed by '.$workspace->reseller->name.'. Please contact them to renew.']);
         }
+        if ($workspace->requires_card) {
+            return back()->withErrors(['plan' => 'This account pays by monthly card auto-debit. Choose a plan below.']);
+        }
         if (! $workspace->billing_state) {
             return back()->withErrors(['billing_state' => 'Please fill your billing details first (needed for the GST invoice).']);
         }

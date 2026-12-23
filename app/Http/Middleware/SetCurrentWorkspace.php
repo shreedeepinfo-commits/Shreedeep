@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Billing\CardBilling;
 use App\Support\CurrentWorkspace;
 use Closure;
 use Illuminate\Http\Request;
@@ -24,7 +25,13 @@ class SetCurrentWorkspace
         $workspace = $user?->currentWorkspace;
 
         if ($user && (! $workspace || ! $user->belongsToWorkspace($workspace))) {
-            $workspace = $user->workspaces()->first() ?? $user->createWorkspace($user->name."'s workspace");
+            $workspace = $user->workspaces()->first();
+            if (! $workspace) {
+                $workspace = $user->createWorkspace($user->name."'s workspace");
+                if (CardBilling::enabled()) {
+                    CardBilling::requireCard($workspace);
+                }
+            }
             $user->forceFill(['current_workspace_id' => $workspace->id])->save();
         }
 

@@ -8,6 +8,7 @@ use App\Http\Controllers\Reseller\PanelController as ResellerPanelController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AutomationController;
 use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\CardSubscriptionController;
 use App\Http\Controllers\ComingSoonController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Auth\RegisterController;
@@ -197,6 +198,9 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::get('/subscription', [SubscriptionController::class, 'index'])->name('subscription.index');
         Route::put('/subscription/billing', [SubscriptionController::class, 'billing'])->name('subscription.billing');
         Route::post('/subscription/checkout', [SubscriptionController::class, 'checkout'])->middleware('throttle:10,1')->name('subscription.checkout');
+        Route::post('/subscription/card', [CardSubscriptionController::class, 'start'])->middleware('throttle:10,1')->name('subscription.card.start');
+        Route::post('/subscription/card/cancel', [CardSubscriptionController::class, 'cancel'])->middleware('throttle:10,1')->name('subscription.card.cancel');
+        Route::post('/subscription/card/{cardSubscription}/razorpay', [CardSubscriptionController::class, 'razorpayCallback'])->name('subscription.card.callback');
         Route::post('/subscription/payments/{payment}/razorpay', [SubscriptionController::class, 'razorpayCallback'])->name('subscription.razorpay.callback');
         Route::get('/subscription/payments/{payment}/cashfree', [SubscriptionController::class, 'cashfreeReturn'])->name('subscription.cashfree.return');
         Route::get('/subscription/invoices/{invoice}', [SubscriptionController::class, 'invoice'])->name('subscription.invoice');

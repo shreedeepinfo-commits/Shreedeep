@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Services\Billing\SendGuard;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 /** Thin wrapper over the WhatsApp Cloud API / Graph API for one access token. */
 class CloudApi
 {
-    public function __construct(private ?string $token = null) {}
+    public function __construct(private ?string $token = null, private ?int $workspaceId = null) {}
 
     public static function baseUrl(): string
     {
@@ -120,7 +121,15 @@ class CloudApi
 
     public function sendMessage(string $phoneNumberId, array $message): array
     {
-        return $this->post("{$phoneNumberId}/messages", array_merge(['messaging_product' => 'whatsapp'], $message));
+        $counted = $this->workspaceId && SendGuard::reserve($this->workspaceId);
+        try {
+            return $this->post("{$phoneNumberId}/messages", array_merge(['messaging_product' => 'whatsapp'], $message));
+        } catch (\Throwable $e) {
+            if ($counted) {
+                SendGuard::release($this->workspaceId);
+            }
+            throw $e;
+        }
     }
 
     public function sendText(string $phoneNumberId, string $to, string $body): array

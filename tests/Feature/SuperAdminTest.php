@@ -23,6 +23,7 @@ class SuperAdminTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['billing.plans.starter.price' => 999, 'billing.plans.growth.price' => 2499, 'billing.plans.pro.price' => 4999]); // fixed here so real price changes do not break the sums
         $this->admin = User::factory()->create(['name' => 'Boss']);
         $this->admin->forceFill(['is_super_admin' => true])->save();
         $this->owner = User::factory()->create(['email' => 'owner@shop.test']);

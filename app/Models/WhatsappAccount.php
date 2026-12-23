@@ -29,7 +29,7 @@ class WhatsappAccount extends Model
 
     public function api(): CloudApi
     {
-        return new CloudApi($this->access_token);
+        return new CloudApi($this->access_token, $this->workspace_id);
     }
 
     public function label(): string

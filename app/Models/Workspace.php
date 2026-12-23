@@ -20,7 +20,7 @@ class Workspace extends Model
 
     protected function casts(): array
     {
-        return ['trial_ends_at' => 'datetime', 'plan_ends_at' => 'datetime', 'suspended_at' => 'datetime', 'auto_assign' => 'boolean', 'auto_renew' => 'boolean', 'renew_failed_at' => 'datetime'];
+        return ['trial_ends_at' => 'datetime', 'plan_ends_at' => 'datetime', 'suspended_at' => 'datetime', 'auto_assign' => 'boolean', 'requires_card' => 'boolean', 'auto_renew' => 'boolean', 'renew_failed_at' => 'datetime'];
     }
 
     public function reseller(): \Illuminate\Database\Eloquent\Relations\BelongsTo
@@ -33,13 +33,15 @@ class Workspace extends Model
         return $this->suspended_at !== null;
     }
 
-    /** trial, active, expired or suspended: used by the super admin. */
+    /** trial, active, pending, no_card, expired or suspended: used by the super admin. */
     public function status(): string
     {
         return match (true) {
             $this->isSuspended() => 'suspended',
             $this->hasActivePlan() => 'active',
             $this->onTrial() => 'trial',
+            $this->inBillingGrace() => 'pending',
+            $this->needsFirstCard() => 'no_card',
             default => 'expired',
         };
     }
@@ -71,18 +73,55 @@ class Workspace extends Model
     /** Neither a paid plan nor a trial: the panel is read-only until they renew. */
     public function isExpired(): bool
     {
-        return ! $this->hasActivePlan() && ! $this->onTrial();
+        return ! $this->hasActivePlan() && ! $this->onTrial() && ! $this->inBillingGrace();
+    }
+
+    // ---- Card subscription (only when requires_card is set) ----
+
+    /** The newest card subscription the bank approved. */
+    public function cardSubscription(): ?CardSubscription
+    {
+        return $this->requires_card
+            ? CardSubscription::withoutGlobalScopes()->where('workspace_id', $this->id)->whereNotNull('authorized_at')->latest('id')->first()
+            : null;
+    }
+
+    /** The debit is due or being retried: the panel keeps working for a few days. */
+    public function inBillingGrace(): bool
+    {
+        $sub = $this->cardSubscription();
+
+        return $sub?->isLive()
+            && collect([$this->plan_ends_at, $this->trial_ends_at, $sub->starts_at])->filter()->max()
+                ->copy()->addDays((int) config('billing.card_trial.grace_days'))->isFuture();
+    }
+
+    /** Signed up under the card rules and has not started the trial yet. */
+    public function needsFirstCard(): bool
+    {
+        return $this->requires_card && ! $this->plan_ends_at && ! $this->trial_ends_at;
+    }
+
+    /** The trial message limit ends for good with the first paid month. */
+    public function hasTrialMessageLimit(): bool
+    {
+        return $this->requires_card && $this->trial_message_limit !== null && $this->plan_ends_at === null;
     }
 
     /** Plan whose limits apply now. */
     public function planKey(): string
     {
-        return $this->hasActivePlan() ? $this->plan : config('billing.trial_plan');
+        return $this->hasActivePlan() ? $this->plan : ($this->cardSubscription()?->plan ?? config('billing.trial_plan'));
     }
 
     public function planName(): string
     {
-        return $this->hasActivePlan() ? config("billing.plans.{$this->plan}.name") : ($this->onTrial() ? 'Free trial' : 'Expired');
+        return $this->hasActivePlan() ? config("billing.plans.{$this->plan}.name") : match (true) {
+            $this->onTrial() => 'Free trial',
+            $this->inBillingGrace() => $this->cardSubscription()->planName(),
+            $this->needsFirstCard() => 'No plan yet',
+            default => 'Expired',
+        };
     }
 
     /** When the current plan or trial ends. */

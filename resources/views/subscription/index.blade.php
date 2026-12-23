@@ -20,7 +20,11 @@
             <div class="text-brand-100 text-sm">Current plan</div>
             <div class="text-3xl font-bold mt-1">{{ $workspace->planName() }}</div>
             <div class="text-sm text-brand-100 mt-2">
-                @if ($workspace->isExpired())
+                @if ($workspace->needsFirstCard())
+                    Add your card below to start your free trial.
+                @elseif ($workspace->inBillingGrace() && $end?->isPast())
+                    Payment is being processed. Your panel still works.
+                @elseif ($workspace->isExpired())
                     Ended {{ $end?->format('d M Y') }}. Choose a plan below to continue.
                 @else
                     {{ $active ? 'Renews / ends' : 'Trial ends' }} on <b class="text-white">{{ $end->format('d M Y') }}</b> · {{ $workspace->daysLeft() }} days left
@@ -41,6 +45,9 @@
     </div>
 </section>
 
+@if ($workspace->requires_card && ! $reseller)
+    @include('subscription._card_plans')
+@else
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <h2 class="text-lg font-bold text-slate-900">{{ $active ? 'Change or renew your plan' : 'Choose a plan' }}</h2>
     <div id="cycles" class="inline-flex rounded-xl bg-white border border-slate-200 p-1">
@@ -112,6 +119,7 @@
     @endforeach
 </div>
 <p class="text-xs text-slate-500 -mt-5 mb-8">WhatsApp conversation charges are billed by Meta directly to your own Meta account. Switching plans starts the new plan today and adds the unused value of your old plan as extra days. Renewing the same plan adds time after your current end date.</p>
+@endif
 
 <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
     <form method="POST" action="{{ route('subscription.billing') }}" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
@@ -177,6 +185,6 @@
         document.querySelectorAll('.cycle-input').forEach(i => i.value = cycle);
     }
     document.querySelectorAll('.cycle-btn').forEach(b => b.addEventListener('click', () => setCycle(b.dataset.cycle)));
-    setCycle(@json($workspace->plan_cycle ?: 'monthly'));
+    if (document.querySelector('.cycle-btn')) setCycle(@json($workspace->plan_cycle ?: 'monthly'));
 </script>
 @endpush

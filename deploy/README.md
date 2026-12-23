@@ -42,3 +42,6 @@ ssh root@SERVER 'BRANCH=main bash /var/www/shreedeep/deploy/deploy.sh'
 - App domains / allowed domains for the JavaScript SDK: `app.example.com` only. Reseller domains open
   Embedded Signup in a popup on the main domain, so they never need to be added to Meta.
 - Payment gateway webhooks: `https://app.example.com/webhooks/razorpay` and `https://app.example.com/webhooks/cashfree`.
+- Card trial for new sign-ups (`BILLING_CARD_TRIAL=true`): Razorpay Subscriptions must be enabled on the account. In the
+  Razorpay webhook also select `subscription.authenticated`, `subscription.charged`, `subscription.pending`,
+  `subscription.halted`, `subscription.cancelled` and `subscription.completed`. Try it with `rzp_test_` keys first.

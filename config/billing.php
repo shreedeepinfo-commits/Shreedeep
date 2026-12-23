@@ -14,6 +14,16 @@ return [
     'trial_days' => (int) env('BILLING_TRIAL_DAYS', 14),
     'trial_plan' => 'growth', // limits used during the free trial
 
+    // Card first: new sign-ups add a card, get a short trial, then the card is debited every month.
+    // Off until BILLING_CARD_TRIAL=true. Existing customers keep the rules they signed up with.
+    'card_trial' => [
+        'enabled' => (bool) env('BILLING_CARD_TRIAL', false),
+        'days' => (int) env('BILLING_CARD_TRIAL_DAYS', 3),
+        'messages' => (int) env('BILLING_CARD_TRIAL_MESSAGES', 50), // in total, not per day
+        'min_months' => (int) env('BILLING_CARD_MIN_MONTHS', 3), // paid months before a cancellation takes effect; 0 = any time
+        'grace_days' => 4, // access stays while Razorpay retries a failed debit (once a day for 3 days)
+    ],
+
     // Discount for paying for several months at once.
     'cycles' => [
         'monthly' => ['label' => 'Monthly', 'months' => 1, 'discount' => 0],
@@ -23,19 +33,19 @@ return [
 
     'plans' => [
         'starter' => [
-            'name' => 'Starter', 'price' => (int) env('PLAN_STARTER_PRICE', 999),
+            'name' => 'Basic', 'price' => (int) env('PLAN_STARTER_PRICE', 999),
             'tagline' => 'For small shops getting started',
             'limits' => ['numbers' => 1, 'members' => 2, 'contacts' => 5000, 'flows' => 3],
             'features' => ['Bulk campaigns', 'Live chat', 'Templates', 'Basic automations'],
         ],
         'growth' => [
-            'name' => 'Growth', 'price' => (int) env('PLAN_GROWTH_PRICE', 2499), 'popular' => true,
+            'name' => 'Growth', 'price' => (int) env('PLAN_GROWTH_PRICE', 1499), 'popular' => true,
             'tagline' => 'For growing teams',
             'limits' => ['numbers' => 2, 'members' => 5, 'contacts' => 25000, 'flows' => 15],
-            'features' => ['Everything in Starter', 'Chatbot builder', 'Drip & date automations', 'CRM pipeline'],
+            'features' => ['Everything in Basic', 'Chatbot builder', 'Drip & date automations', 'CRM pipeline'],
         ],
         'pro' => [
-            'name' => 'Pro', 'price' => (int) env('PLAN_PRO_PRICE', 4999),
+            'name' => 'Pro', 'price' => (int) env('PLAN_PRO_PRICE', 1999),
             'tagline' => 'For agencies and large teams',
             'limits' => ['numbers' => 5, 'members' => 15, 'contacts' => null, 'flows' => null],
             'features' => ['Everything in Growth', 'Unlimited contacts', 'Unlimited chatbots', 'Priority support'],

@@ -10,7 +10,7 @@ class Payment extends Model
 {
     use BelongsToWorkspace;
 
-    protected $fillable = ['workspace_id', 'user_id', 'gateway', 'plan', 'cycle', 'amount', 'tax', 'total', 'status', 'order_id', 'gateway_payment_id', 'paid_at', 'meta'];
+    protected $fillable = ['workspace_id', 'user_id', 'gateway', 'plan', 'cycle', 'amount', 'tax', 'total', 'status', 'order_id', 'gateway_payment_id', 'paid_at', 'meta', 'card_subscription_id'];
 
     protected function casts(): array
     {

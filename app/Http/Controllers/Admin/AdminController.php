@@ -20,6 +20,8 @@ class AdminController extends Controller
     public const STATUSES = [
         'active' => ['Paid', 'bg-emerald-50 text-emerald-700'],
         'trial' => ['Trial', 'bg-sky-50 text-sky-700'],
+        'pending' => ['Payment pending', 'bg-orange-50 text-orange-700'],
+        'no_card' => ['Card not added', 'bg-slate-100 text-slate-600'],
         'expired' => ['Expired', 'bg-amber-50 text-amber-700'],
         'suspended' => ['Suspended', 'bg-red-50 text-red-700'],
     ];
