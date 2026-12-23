@@ -19,7 +19,7 @@
             <div class="flex flex-wrap items-center gap-2 mt-3">
                 <span class="bg-white rounded-full px-1">@include('campaigns.status', ['status' => $campaign->status])</span>
                 @if ($campaign->scheduled_at)<span class="text-xs px-3 py-1 rounded-full bg-white/10">📅 {{ $campaign->scheduled_at->format('d M Y, h:i A') }}</span>@endif
-                <span class="text-xs px-3 py-1 rounded-full bg-white/10">≈ ₹{{ \App\Support\Num::indian($campaign->estimatedCost()) }} Meta charge</span>
+                <span class="text-xs px-3 py-1 rounded-full bg-white/10">≈ ₹{{ number_format($campaign->estimatedCost(), 2) }} Meta charge (estimate)</span>
             </div>
         </div>
         <div class="flex flex-wrap gap-2">

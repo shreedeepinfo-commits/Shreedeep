@@ -59,7 +59,7 @@ class CampaignsProTest extends TestCase
         $campaign = $this->launch();
         $this->assertSame(2, $campaign->total);
         $this->assertEqualsCanonicalizing(['919000000001', '919000000002'], Message::where('campaign_id', $campaign->id)->pluck('phone')->all());
-        $this->assertSame(round(2 * 0.8631, 2), $campaign->estimatedCost());
+        $this->assertSame(0.0, $campaign->estimatedCost());
         $this->get("/campaigns/{$campaign->id}")->assertOk()->assertSee('Meta charge')->assertSee('Follow-up campaign');
     }
 
@@ -104,6 +104,24 @@ class CampaignsProTest extends TestCase
 
         $b->update(['status' => 'failed', 'error_code' => '131049', 'error_message' => 'Meta chose not to deliver']);
         $this->get("/campaigns/{$campaign->id}")->assertOk()->assertSee('Meta chose not to deliver')->assertDontSee('Unknown error');
+    }
+
+    public function test_charge_and_tile_lists_count_only_delivered_messages(): void
+    {
+        $campaign = $this->launch();
+        [$a, $b] = Message::where('campaign_id', $campaign->id)->orderBy('id')->get()->all();
+        $a->update(['status' => 'read', 'delivered_at' => now(), 'read_at' => now()]);
+        $b->update(['status' => 'failed', 'error_code' => '131049', 'error_message' => 'Meta chose not to deliver']);
+
+        $this->assertSame(0.86, $campaign->fresh()->estimatedCost());
+        foreach (['sent', 'delivered', 'read'] as $status) {
+            $this->get("/campaigns/{$campaign->id}?status={$status}")->assertOk()
+                ->assertSee('₹0.86 Meta charge')->assertSee('+'.$a->phone)->assertDontSee('+'.$b->phone);
+        }
+        $this->get("/campaigns/{$campaign->id}?status=failed")->assertSee('+'.$b->phone)->assertDontSee('+'.$a->phone);
+
+        $later = $this->launch(['send' => 'later', 'scheduled_at' => now()->addDay()->format('Y-m-d H:i')]);
+        $this->assertSame(round(2 * 0.8631, 2), $later->estimatedCost());
     }
 
     public function test_retarget_readers_and_repliers_into_a_list(): void
