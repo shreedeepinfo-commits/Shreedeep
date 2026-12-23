@@ -1,5 +1,5 @@
 {{-- New sign-ups who have not picked a plan yet: opens 5 seconds after the page loads, once per browser session.
-     First only the plans, then the billing periods and prices of the plan that was clicked. --}}
+     First only an "Add card" button, then one sheet with the plans, their billing periods and prices. --}}
 @php
     use App\Models\CardSubscription;
     use App\Services\Billing\Billing;
@@ -8,26 +8,29 @@
     $trial = config('billing.card_trial');
 @endphp
 <dialog id="plan-popup" aria-labelledby="plan-popup-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl p-6 shadow-xl text-slate-800 backdrop:bg-slate-900/50">
-    <div data-step="plans">
-        <h2 id="plan-popup-title" class="text-xl font-bold text-slate-900">Choose your plan and use your {{ $trial['days'] }}-day free trial</h2>
-        <p class="text-sm text-slate-600 mt-2">Send {{ $trial['messages'] }} messages free for {{ $trial['days'] }} days. Click a plan to see its prices.</p>
-        <div class="mt-4 space-y-2">
+    <div data-step="start">
+        <span class="w-12 h-12 rounded-full bg-brand-50 text-brand-600 grid place-items-center"><x-icon name="card" class="w-6 h-6" /></span>
+        <h2 id="plan-popup-title" class="text-xl font-bold text-slate-900 mt-4">Add your card and use your {{ $trial['days'] }}-day free trial</h2>
+        <p class="text-sm text-slate-600 mt-2">Send {{ $trial['messages'] }} messages free for {{ $trial['days'] }} days. You choose your plan and see its price in the next step.</p>
+        <button type="button" data-next class="mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white">Add card</button>
+        <button type="button" data-close class="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Later</button>
+    </div>
+    <div data-step="sheet" hidden>
+        <div class="flex items-start gap-3">
+            <h2 class="flex-1 text-xl font-bold text-slate-900">Choose your plan</h2>
+            <button type="button" data-close aria-label="Close" class="-mt-1 -mr-2 w-9 h-9 rounded-lg text-2xl leading-none text-slate-500 hover:bg-slate-100">×</button>
+        </div>
+        <div class="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
             @foreach (config('billing.plans') as $key => $p)
-                <button type="button" data-plan="{{ $key }}" class="w-full flex items-center gap-3 text-left rounded-xl border border-slate-200 hover:border-brand-500 hover:bg-brand-50 px-4 py-3">
-                    <span class="flex-1"><span class="block font-semibold text-slate-900">{{ $p['name'] }}</span><span class="block text-sm text-slate-500">{{ $p['tagline'] }}</span></span>
-                    <span aria-hidden="true" class="text-xl text-slate-400">›</span>
-                </button>
+                <button type="button" data-plan="{{ $key }}" aria-pressed="{{ $loop->first ? 'true' : 'false' }}" class="rounded-lg px-2 py-2 text-sm font-semibold text-slate-600 aria-pressed:bg-white aria-pressed:text-brand-700 aria-pressed:shadow-sm">{{ $p['name'] }}</button>
             @endforeach
         </div>
-        <button type="button" data-close class="mt-3 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Later</button>
-    </div>
     @foreach (config('billing.plans') as $key => $p)
-        <form method="POST" action="{{ route('subscription.card.start') }}" data-step="{{ $key }}" hidden>
+        <form method="POST" action="{{ route('subscription.card.start') }}" data-sheet="{{ $key }}" @if (! $loop->first) hidden @endif>
             @csrf
             <input type="hidden" name="plan" value="{{ $key }}">
-            <button type="button" data-back class="text-sm font-semibold text-brand-700 hover:underline">‹ All plans</button>
-            <h2 class="text-xl font-bold text-slate-900 mt-2">{{ $p['name'] }}: how do you want to pay?</h2>
-            <div class="mt-4 space-y-2">
+            <p class="text-sm text-slate-500 mt-3">{{ $p['tagline'] }}{{ ! empty($p['crm']) ? ', with CRM' : '' }}</p>
+            <div class="mt-3 space-y-2">
                 @foreach (config('billing.cycles') as $ck => $c)
                     @php $price = Billing::price($key, $ck); $auto = CardBilling::autoDebit($key, $ck); @endphp
                     <label class="flex items-center gap-3 rounded-xl border border-slate-200 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 px-4 py-2.5 cursor-pointer">
@@ -51,18 +54,23 @@
             <button class="mt-4 w-full rounded-xl px-4 py-3 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white"><span data-when="auto">Add card and start free trial</span><span data-when="once" hidden>Pay now</span></button>
         </form>
     @endforeach
+    </div>
 </dialog>
 <script>
 (() => {
-    const popup = document.getElementById('plan-popup'), key = 'plan-popup-{{ $currentWorkspace->id }}';
-    const show = step => { popup.querySelectorAll('[data-step]').forEach(el => el.hidden = el.dataset.step !== step); popup.scrollTop = 0; };
+    const popup = document.getElementById('plan-popup'), key = 'add-card-popup-{{ $currentWorkspace->id }}';
+    const show = step => popup.querySelectorAll('[data-step]').forEach(el => el.hidden = el.dataset.step !== step);
+    const pick = plan => {
+        popup.querySelectorAll('[data-plan]').forEach(el => el.setAttribute('aria-pressed', el.dataset.plan === plan));
+        popup.querySelectorAll('[data-sheet]').forEach(el => el.hidden = el.dataset.sheet !== plan);
+    };
     const terms = form => {
         const cycle = form.querySelector('[name=cycle]:checked'), auto = cycle.dataset.auto === '1';
         const on = { auto, once: !auto, monthly: cycle.value === 'monthly' };
         form.querySelectorAll('[data-when]').forEach(el => el.hidden = !on[el.dataset.when]);
     };
-    popup.querySelectorAll('[data-plan]').forEach(el => el.addEventListener('click', () => show(el.dataset.plan)));
-    popup.querySelectorAll('[data-back]').forEach(el => el.addEventListener('click', () => show('plans')));
+    popup.querySelector('[data-next]').addEventListener('click', () => show('sheet'));
+    popup.querySelectorAll('[data-plan]').forEach(el => el.addEventListener('click', () => pick(el.dataset.plan)));
     popup.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', () => popup.close()));
     popup.querySelectorAll('form').forEach(form => { form.addEventListener('change', () => terms(form)); terms(form); });
 
