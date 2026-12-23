@@ -45,3 +45,4 @@ ssh root@SERVER 'BRANCH=main bash /var/www/shreedeep/deploy/deploy.sh'
 - Card trial for new sign-ups (`BILLING_CARD_TRIAL=true`): Razorpay Subscriptions must be enabled on the account. In the
   Razorpay webhook also select `subscription.authenticated`, `subscription.charged`, `subscription.pending`,
   `subscription.halted`, `subscription.cancelled` and `subscription.completed`. Try it with `rzp_test_` keys first.
+  `ssh -t root@SERVER bash /var/www/shreedeep/deploy/set-razorpay.sh` asks for the keys, checks them and switches it on.
