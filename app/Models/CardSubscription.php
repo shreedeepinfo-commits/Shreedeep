@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -22,6 +23,12 @@ class CardSubscription extends Model
             'amount' => 'decimal:2', 'tax' => 'decimal:2', 'total' => 'decimal:2', 'is_trial' => 'boolean',
             'starts_at' => 'datetime', 'authorized_at' => 'datetime', 'cancel_requested_at' => 'datetime', 'cancelled_at' => 'datetime',
         ];
+    }
+
+    /** The payment page was opened, but the approval has not reached us (yet). The page expires after two hours. */
+    public function scopeWaitingForApproval(Builder $query): void
+    {
+        $query->where('gateway', 'razorpay')->where('status', 'created')->whereNotNull('gateway_id')->where('created_at', '>', now()->subHours(3));
     }
 
     public function isLive(): bool

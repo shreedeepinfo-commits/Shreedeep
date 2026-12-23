@@ -10,6 +10,7 @@ use App\Services\Billing\CardBilling;
 use App\Services\Billing\Cashfree;
 use App\Services\Billing\Razorpay;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Carbon;
 
 /** Server-to-server payment confirmations, so a plan is activated even if the customer closes the browser. */
@@ -19,6 +20,8 @@ class PaymentWebhookController extends Controller
     {
         $body = $request->getContent();
         if (! Razorpay::validWebhookSignature($body, $request->header('X-Razorpay-Signature'))) {
+            Log::warning('Razorpay webhook rejected: the webhook secret in Razorpay does not match the one on this server.');
+
             return response('Invalid signature', 401);
         }
 

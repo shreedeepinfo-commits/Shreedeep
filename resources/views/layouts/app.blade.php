@@ -169,21 +169,21 @@
                     @unless (request()->routeIs('subscription.*'))
                     <div class="mb-5 rounded-xl bg-brand-50 border border-brand-100 text-brand-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
                         <x-icon name="card" class="w-5 h-5" />
-                        <span class="flex-1"><b>Add your card to start your free trial.</b> You can look around, but sending and changes start after that.</span>
-                        @if ($isManager ?? false)<a href="{{ route('subscription.index') }}" class="font-semibold underline">Add card</a>@endif
+                        <span class="flex-1"><b>Add your card or UPI to start your free trial.</b> You can look around, but sending and changes start after that.</span>
+                        @if ($isManager ?? false)<a href="{{ route('subscription.index') }}" class="font-semibold underline">Add card or UPI</a>@endif
                     </div>
                     @endunless
                 @elseif (($cardSub = $currentWorkspace->cardSubscription()) && $cardSub->isLive())
                     @if ($cardSub->status === 'pending')
                         <div class="mb-5 rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
                             <x-icon name="card" class="w-5 h-5" />
-                            <span class="flex-1"><b>We could not debit your card.</b> We will try again. Update your card so that sending does not stop.</span>
+                            <span class="flex-1"><b>The auto-debit failed.</b> We will try again. Check your card or UPI so that sending does not stop.</span>
                             @if ($isManager ?? false)<a href="{{ route('subscription.index') }}" class="font-semibold underline">Check payment</a>@endif
                         </div>
                     @elseif ($cardSub->status === 'trial')
                         <div class="mb-5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
                             <x-icon name="clock" class="w-5 h-5" />
-                            <span class="flex-1">Free trial: {{ $currentWorkspace->trial_messages_used }} of {{ $currentWorkspace->trial_message_limit }} messages used. ₹{{ number_format($cardSub->total, 2) }} will be debited from your card on <b>{{ $cardSub->starts_at->format('d M Y') }}</b>.</span>
+                            <span class="flex-1">Free trial: {{ $currentWorkspace->trial_messages_used }} of {{ $currentWorkspace->trial_message_limit }} messages used. ₹{{ number_format($cardSub->total, 2) }} will be debited on <b>{{ $cardSub->starts_at->format('d M Y') }}</b>.</span>
                         </div>
                     @endif
                 @elseif ($currentWorkspace->isExpired())

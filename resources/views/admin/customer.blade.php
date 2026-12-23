@@ -109,7 +109,7 @@
 
         @if ($cardSub = $w->cardSubscription())
             <div class="{{ $card }}">
-                <div class="font-semibold">Card auto-debit</div>
+                <div class="font-semibold">Auto-debit</div>
                 <div class="text-sm text-slate-600 mt-2 space-y-0.5">
                     <div>{{ $cardSub->planName() }} · ₹{{ number_format($cardSub->total, 2) }} every {{ $cardSub->every() }} {{ $cardSub->card }}</div>
                     <div>Status: <b>{{ ['trial' => 'Free trial', 'active' => 'On', 'pending' => 'Debit failed, retrying', 'halted' => 'Stopped after failed debits', 'cancelled' => 'Cancelled'][$cardSub->status] ?? $cardSub->status }}</b></div>

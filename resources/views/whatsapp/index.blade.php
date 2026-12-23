@@ -4,7 +4,7 @@
 <div class="flex items-center justify-between mb-6">
     <h1 class="text-2xl font-semibold">WhatsApp Settings</h1>
     @if ($currentWorkspace->needsFirstCard())
-        <a href="{{ route('subscription.index') }}" class="rounded bg-brand-600 text-white px-4 py-2 font-semibold hover:bg-brand-700">Add card to connect WhatsApp</a>
+        <a href="{{ route('subscription.index') }}" class="rounded bg-brand-600 text-white px-4 py-2 font-semibold hover:bg-brand-700">Add card or UPI to connect WhatsApp</a>
     @elseif ($signupReady)
         <div class="flex items-center gap-3">
             <label class="text-sm flex items-center gap-1" title="Keep using the WhatsApp Business app on this number">

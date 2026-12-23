@@ -36,7 +36,7 @@ class WhatsappSignupBridgeController extends Controller
         abort_if(! is_array($t) || ($t['e'] ?? 0) < now()->timestamp, 403, 'This link has expired. Please start again from WhatsApp Settings.');
         $workspace = Workspace::find($t['w'] ?? 0);
         abort_unless($workspace && ! $workspace->isSuspended(), 404);
-        abort_if($workspace->needsFirstCard(), 403, 'Add your card to start the free trial first.');
+        abort_if($workspace->needsFirstCard(), 403, 'Add your card or UPI to start the free trial first.');
 
         return [$workspace, (string) $t['o']];
     }

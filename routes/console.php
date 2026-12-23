@@ -7,4 +7,6 @@ Schedule::command('templates:refresh --pending')->everyFiveMinutes()->withoutOve
 Schedule::command('templates:refresh')->hourlyAt(17)->withoutOverlapping();
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 Schedule::command('automations:run')->everyMinute()->withoutOverlapping();
+Schedule::command('subscriptions:sync --waiting')->everyMinute()->withoutOverlapping();
+Schedule::command('subscriptions:sync')->hourly()->withoutOverlapping();
 Schedule::command('resellers:renew')->hourly()->withoutOverlapping();

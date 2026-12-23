@@ -51,6 +51,19 @@ class RazorpaySubscriptions
         }
     }
 
+    /** What Razorpay knows about this subscription now. */
+    public function fetch(CardSubscription $sub): array
+    {
+        return $this->http()->timeout(8)->get("/subscriptions/{$sub->gateway_id}")->throw()->json();
+    }
+
+    /** Debits that went through, oldest first. */
+    public function paidInvoices(CardSubscription $sub): array
+    {
+        return $this->http()->get('/invoices', ['subscription_id' => $sub->gateway_id, 'count' => 100])->throw()
+            ->collect('items')->where('status', 'paid')->whereNotNull('payment_id')->sortBy('billing_start')->values()->all();
+    }
+
     private function planId(CardSubscription $sub): string
     {
         $paise = (int) round($sub->total * 100);

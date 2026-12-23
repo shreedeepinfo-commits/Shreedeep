@@ -30,6 +30,11 @@ class CardTrialTest extends TestCase
 
     private bool $refundWorks = true;
 
+    /** What Razorpay answers when asked about a subscription, and its paid invoices. */
+    private array $remote = ['status' => 'created'];
+
+    private array $paid = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -48,7 +53,8 @@ class CardTrialTest extends TestCase
                 str_ends_with($url, '/v1/plans') => Http::response(['id' => 'plan_1']),
                 str_ends_with($url, '/cancel') => $this->cancelWorks ? Http::response(['status' => 'cancelled']) : Http::response(['error' => ['description' => 'down']], 500),
                 str_ends_with($url, '/v1/subscriptions') => Http::response(['id' => 'sub_'.++$this->subs, 'short_url' => 'https://rzp.io/x']),
-                str_contains($url, '/v1/subscriptions/') => Http::response(['status' => 'active']),
+                str_contains($url, '/v1/subscriptions/') => Http::response($this->remote),
+                str_contains($url, '/v1/invoices') => Http::response(['items' => $this->paid]),
                 str_ends_with($url, '/messages') => $request['to'] === 'bad'
                     ? Http::response(['error' => ['message' => 'Bad number', 'code' => 100]], 400)
                     : Http::response(['messages' => [['id' => 'wamid.'.uniqid()]]]),
@@ -131,7 +137,7 @@ class CardTrialTest extends TestCase
 
     public function test_popup_asks_new_signups_to_choose_a_plan_until_a_card_is_added(): void
     {
-        $popup = 'Add your card and use your 3-day free trial';
+        $popup = 'Add your card or UPI and use your 3-day free trial';
         $this->signUp();
         $this->get('/subscription')->assertOk()->assertSee($popup)
             ->assertSeeInOrder(['₹959', 'when you pay for 2 years']) // the lowest price on the plan card
@@ -143,17 +149,64 @@ class CardTrialTest extends TestCase
         $this->get('/subscription')->assertOk()->assertDontSee($popup);
     }
 
+    public function test_approval_is_found_without_a_webhook_or_browser_return(): void
+    {
+        $this->signUp();
+        $this->choose()->assertOk();
+        $this->get('/subscription')->assertOk();
+        $this->assertSame('no_card', $this->ws->fresh()->status());
+
+        $this->remote = ['status' => 'authenticated', 'paid_count' => 0]; // approved in the UPI app, page closed
+        $this->nextRequest();
+        $this->get('/subscription')->assertOk()->assertSee('0 / 50 sent')->assertSee('Cancel trial');
+        $this->assertSame('trial', CardSubscription::first()->status);
+        $ends = $this->ws->fresh()->trial_ends_at;
+
+        // The first debit is found too, once.
+        $this->travel(3)->days();
+        $end = now()->addMonth()->startOfSecond();
+        $this->remote = ['status' => 'active', 'paid_count' => 1];
+        $this->paid = [['status' => 'paid', 'payment_id' => 'pay_1', 'amount_paid' => 176882, 'billing_start' => now()->timestamp, 'billing_end' => $end->timestamp]];
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->event('charged', pay: 'pay_1')->assertOk();
+        $this->assertSame(1, Payment::count());
+        $this->assertSame('active', CardSubscription::first()->status);
+        $this->assertTrue($this->ws->fresh()->hasActivePlan());
+        $this->assertNotNull($ends);
+
+        $this->remote = ['status' => 'cancelled', 'paid_count' => 1]; // cancelled in the UPI app
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->assertSame('cancelled', CardSubscription::first()->status);
+        $this->assertTrue($this->ws->fresh()->hasActivePlan());
+    }
+
+    public function test_unapproved_page_is_closed_and_gateway_trouble_does_not_break_the_page(): void
+    {
+        $this->signUp();
+        $this->choose()->assertOk();
+        $this->remote = ['status' => 'cancelled'];
+        $this->artisan('subscriptions:sync --waiting')->assertSuccessful();
+        $this->assertSame('cancelled', CardSubscription::first()->status);
+        $this->assertSame('no_card', $this->ws->fresh()->status());
+
+        $this->choose()->assertOk();
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response([], 500)]);
+        $this->get('/subscription')->assertOk()->assertSee('Start free trial');
+    }
+
     public function test_nothing_works_until_a_card_is_added(): void
     {
         $this->signUp();
         $this->assertSame('no_card', $this->ws->status());
-        $this->get('/subscription')->assertOk()->assertSee('Add card and start free trial')->assertSee('3 monthly payments')->assertSee('1 year')->assertSee('2 years');
-        $this->get('/dashboard')->assertOk()->assertSee('Add your card to start your free trial');
+        $this->get('/subscription')->assertOk()->assertSee('Start free trial')->assertSee('3 monthly payments')->assertSee('1 year')->assertSee('2 years');
+        $this->get('/dashboard')->assertOk()->assertSee('Add your card or UPI to start your free trial');
         $this->post('/groups', ['name' => 'VIP'])->assertRedirect('/subscription');
         $this->assertStringContainsString('no active plan', $this->sendError());
         $this->post('/subscription/checkout', ['plan' => 'starter', 'cycle' => 'monthly', 'gateway' => 'razorpay'])->assertSessionHasErrors('plan');
         $this->post('/subscription/card', ['plan' => 'growth', 'cycle' => 'yearly', 'billing_state' => 'Rajasthan'])->assertSessionHasErrors('agree');
-        $this->get('/whatsapp')->assertOk()->assertSee('Add card to connect WhatsApp')->assertDontSee('id="connect-whatsapp"', false);
+        $this->get('/whatsapp')->assertOk()->assertSee('Add card or UPI to connect WhatsApp')->assertDontSee('id="connect-whatsapp"', false);
         $this->postJson('/whatsapp/connect', ['code' => 'x', 'waba_id' => '1', 'phone_number_id' => '2'])->assertStatus(402);
         $ticket = \App\Http\Controllers\WhatsappSignupBridgeController::ticket($this->ws, 1, 'https://x.test');
         $this->get('/connect/whatsapp?t='.urlencode($ticket))->assertForbidden();
@@ -162,7 +215,7 @@ class CardTrialTest extends TestCase
     public function test_card_starts_a_three_day_trial_and_charges_nothing(): void
     {
         $this->signUp();
-        $this->choose('pro')->assertOk()->assertSee('sub_1')->assertSee('checkout.razorpay.com');
+        $this->choose('pro')->assertOk()->assertSee('sub_1')->assertSee('checkout.razorpay.com')->assertSee("sequence: ['block.card', 'block.upi']", false);
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/v1/plans') && $r['period'] === 'monthly' && $r['item']['amount'] === 235882);
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/v1/subscriptions') && abs($r['start_at'] - now()->addDays(3)->timestamp) < 5);
         $this->assertTrue($this->ws->fresh()->isExpired()); // the bank has not approved it yet
@@ -234,7 +287,7 @@ class CardTrialTest extends TestCase
         $this->event('pending')->assertOk();
         $this->assertSame('pending', $this->ws->fresh()->status());
         $this->assertFalse($this->ws->fresh()->isExpired());
-        $this->get('/subscription')->assertOk()->assertSee('Update card')->assertSee('https://rzp.io/x');
+        $this->get('/subscription')->assertOk()->assertSee('Update payment')->assertSee('https://rzp.io/x');
 
         $this->travel(3)->days();
         $this->event('halted')->assertOk();
@@ -387,7 +440,7 @@ class CardTrialTest extends TestCase
         $this->assertFalse($ws->hasTrialMessageLimit());
         $this->get('/subscription')->assertOk()->assertSee('Money back until')->assertSee('Cancel and refund');
         $this->nextRequest();
-        $this->get('/whatsapp')->assertOk()->assertDontSee('Add card to connect WhatsApp');
+        $this->get('/whatsapp')->assertOk()->assertDontSee('Add card or UPI to connect WhatsApp');
 
         $this->refundWorks = false;
         $this->post('/subscription/refund')->assertSessionHasErrors('plan');
@@ -499,6 +552,6 @@ class CardTrialTest extends TestCase
         $admin->forceFill(['is_super_admin' => true])->save();
         app(\App\Support\CurrentWorkspace::class)->set(null, null);
         $this->actingAs($admin)->get('/admin')->assertOk()->assertSee('Payment pending');
-        $this->get("/admin/customers/{$this->ws->id}")->assertOk()->assertSee('Card auto-debit')->assertSee('Trial messages: 0 / 50');
+        $this->get("/admin/customers/{$this->ws->id}")->assertOk()->assertSee('Auto-debit')->assertSee('Trial messages: 0 / 50');
     }
 }

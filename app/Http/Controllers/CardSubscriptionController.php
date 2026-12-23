@@ -30,7 +30,7 @@ class CardSubscriptionController extends Controller
             return back()->withErrors(['plan' => 'Online payment is not set up yet. Please contact support.']);
         }
         if (! in_array($data['cycle'], CardBilling::cyclesFor($workspace), true)) {
-            return back()->withErrors(['plan' => 'Your card is already set for auto-debit. You can only move to a longer period.']);
+            return back()->withErrors(['plan' => 'Auto-debit is already set up. You can only move to a longer period.']);
         }
         if (! empty($data['billing_state'])) {
             $workspace->update(['billing_state' => $data['billing_state']]);
@@ -47,7 +47,7 @@ class CardSubscriptionController extends Controller
         } catch (Throwable $e) {
             report($e);
 
-            return back()->withErrors(['plan' => 'Could not open the card page. Please try again in a minute.']);
+            return back()->withErrors(['plan' => 'Could not open the payment page. Please try again in a minute.']);
         }
 
         if ($sub->gateway === 'test') {
@@ -71,7 +71,7 @@ class CardSubscriptionController extends Controller
         ]);
         if ($cardSubscription->gateway !== 'razorpay' || ! $cardSubscription->gateway_id
             || ! RazorpaySubscriptions::validSignature($cardSubscription->gateway_id, $data['razorpay_payment_id'], $data['razorpay_signature'])) {
-            return redirect()->route('subscription.index')->withErrors(['plan' => 'We could not verify your card yet. If the bank approved it, your plan will start automatically in a few minutes.']);
+            return redirect()->route('subscription.index')->withErrors(['plan' => 'We could not confirm your approval yet. If your bank or UPI app approved it, your plan will start automatically in a few minutes.']);
         }
         try {
             $this->billing->authorized($cardSubscription);
@@ -101,7 +101,7 @@ class CardSubscriptionController extends Controller
         }
 
         return back()->with('status', match (true) {
-            $wasTrial => 'Trial cancelled. Your card will not be charged for the plan.',
+            $wasTrial => 'Trial cancelled. You will not be charged for the plan.',
             $stopped => 'Auto-debit cancelled. Your plan works until '.$sub->workspace->plan_ends_at?->format('d M Y').'.',
             default => 'Cancellation saved. '.$sub->monthsLeftInCommitment().' more monthly payments are left in your '.$sub->min_months.'-month minimum, then auto-debit stops by itself.',
         });
@@ -128,11 +128,11 @@ class CardSubscriptionController extends Controller
     private function started(CardSubscription $sub)
     {
         if ($sub->is_trial) {
-            return redirect()->route('whatsapp.index')->with('status', 'Card added. Your free trial has started. Now connect your WhatsApp number.');
+            return redirect()->route('whatsapp.index')->with('status', 'Auto-debit is set up. Your free trial has started. Now connect your WhatsApp number.');
         }
 
         return redirect()->route('subscription.index')->with('status', $sub->starts_at->isFuture()
-            ? 'Card approved. Your '.$sub->planName().' plan for '.$sub->every().' starts on '.$sub->starts_at->format('d M Y').'.'
-            : 'Card approved. Your '.$sub->planName().' plan is starting.');
+            ? 'Approved. Your '.$sub->planName().' plan for '.$sub->every().' starts on '.$sub->starts_at->format('d M Y').'.'
+            : 'Approved. Your '.$sub->planName().' plan is starting.');
     }
 }

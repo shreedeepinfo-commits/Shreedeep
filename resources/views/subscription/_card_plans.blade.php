@@ -33,7 +33,7 @@
             <div class="font-semibold">{{ $sub->planName() }} · ₹{{ number_format($sub->total, 2) }} every {{ $sub->every() }} @if ($sub->card)<span class="font-normal text-slate-500">from {{ $sub->card }}</span>@endif</div>
             <div class="text-sm text-slate-500">
                 @if ($sub->status === 'halted')
-                    The card could not be debited, so sending is paused. Choose a plan below to pay with a new card.
+                    The auto-debit failed, so sending is paused. Choose a plan below to pay with a new card or UPI.
                 @elseif ($sub->status === 'pending')
                     The last debit failed. We try again once a day for 3 days. Your panel still works.
                 @elseif ($sub->cancel_requested_at)
@@ -44,10 +44,10 @@
             </div>
         </div>
         @if ($sub->status === 'pending' && $sub->manage_url)
-            <a href="{{ $sub->manage_url }}" target="_blank" rel="noopener" class="rounded-xl px-4 py-2.5 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white">Update card</a>
+            <a href="{{ $sub->manage_url }}" target="_blank" rel="noopener" class="rounded-xl px-4 py-2.5 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white">Update payment</a>
         @endif
         @if ($live && ! $sub->cancel_requested_at)
-            <form method="POST" action="{{ route('subscription.card.cancel') }}" onsubmit="return confirm(@js($sub->status === 'trial' ? 'Cancel the trial? Your card will not be charged for the plan.' : ($left > 0 ? "Your {$sub->min_months}-month minimum has {$left} payments left. They will still be debited, then auto-debit stops. Continue?" : 'Stop auto-debit? Your plan works until '.$workspace->plan_ends_at?->format('d M Y').'.')))">
+            <form method="POST" action="{{ route('subscription.card.cancel') }}" onsubmit="return confirm(@js($sub->status === 'trial' ? 'Cancel the trial? You will not be charged for the plan.' : ($left > 0 ? "Your {$sub->min_months}-month minimum has {$left} payments left. They will still be debited, then auto-debit stops. Continue?" : 'Stop auto-debit? Your plan works until '.$workspace->plan_ends_at?->format('d M Y').'.')))">
                 @csrf
                 <x-btn variant="outline">{{ $sub->status === 'trial' ? 'Cancel trial' : 'Cancel auto-debit' }}</x-btn>
             </form>
@@ -70,16 +70,16 @@
 @endif
 
 @if ($offered->isNotEmpty())
-<h2 class="text-lg font-bold text-slate-900 mb-1">{{ match (true) { $trialOffer => 'Add your card to start your free trial', $live && $later !== null => 'Move to a longer period and save', $live => 'Start your paid plan now', default => 'Choose a plan' } }}</h2>
+<h2 class="text-lg font-bold text-slate-900 mb-1">{{ match (true) { $trialOffer => 'Add your card or UPI to start your free trial', $live && $later !== null => 'Move to a longer period and save', $live => 'Start your paid plan now', default => 'Choose a plan' } }}</h2>
     <p class="text-sm text-slate-600 mb-4">
         @if ($trialOffer)
-            Up to ₹{{ Num::indian($rules['auto_debit_max']) }}: {{ $rules['days'] }} days free with {{ $rules['messages'] }} messages, then your card is debited. Above that: pay now, and cancel within {{ $rules['refund_days'] }} days for a full refund. Click a plan to see its price for each period.
+            Up to ₹{{ Num::indian($rules['auto_debit_max']) }}: {{ $rules['days'] }} days free with {{ $rules['messages'] }} messages, then auto-debit from your card or UPI. Above that: pay now, and cancel within {{ $rules['refund_days'] }} days for a full refund. Click a plan to see its price for each period.
         @elseif ($later)
             Auto-debit plans: nothing to pay today, the new plan starts on {{ $later->format('d M Y') }} when your paid time ends. Larger plans are paid now and the time you have left is added.
         @elseif ($live)
             No need to wait for the trial to end. You pay today and the message limit is removed.
         @else
-            You pay today, and then the same card is debited each time the period ends.
+            You pay today, and then the same card or UPI is debited each time the period ends.
         @endif
     </p>
     @if (! $gateway = CardBilling::gateway())

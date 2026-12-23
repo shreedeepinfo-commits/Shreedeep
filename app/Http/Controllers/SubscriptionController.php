@@ -20,6 +20,7 @@ class SubscriptionController extends Controller
     public function index()
     {
         $workspace = $this->current->get();
+        app(CardBilling::class)->syncWaiting($workspace);
 
         return view('subscription.index', [
             'workspace' => $workspace,
@@ -73,7 +74,7 @@ class SubscriptionController extends Controller
             return back()->withErrors(['plan' => 'Your plan is managed by '.$workspace->reseller->name.'. Please contact them to renew.']);
         }
         if ($workspace->requires_card && CardBilling::autoDebit($data['plan'], $data['cycle'])) {
-            return back()->withErrors(['plan' => 'This account pays by card auto-debit. Choose a plan below.']);
+            return back()->withErrors(['plan' => 'This account pays by auto-debit. Choose a plan below.']);
         }
         if (! $workspace->billing_state) {
             return back()->withErrors(['billing_state' => 'Please fill your billing details first (needed for the GST invoice).']);

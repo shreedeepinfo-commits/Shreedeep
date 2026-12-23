@@ -222,6 +222,51 @@ class CardBilling
         $sub->update(['status' => 'cancelled', 'cancelled_at' => now()]);
     }
 
+    /**
+     * Ask the gateway for the current state, so that a missed webhook or a closed browser page
+     * never leaves a customer without the plan they approved or paid for.
+     */
+    public function sync(CardSubscription $sub): void
+    {
+        $asked = now()->timestamp;
+        $remote = $this->razorpay->fetch($sub);
+        $status = $remote['status'] ?? null;
+        if (in_array($status, ['authenticated', 'active', 'pending', 'halted'], true)) {
+            $this->authorized($sub);
+        }
+        if (($remote['paid_count'] ?? 0) > 0) {
+            foreach ($this->razorpay->paidInvoices($sub) as $invoice) {
+                if ((int) $invoice['amount_paid'] === (int) round($sub->total * 100)) {
+                    $this->charged($sub, $invoice['payment_id'], empty($invoice['billing_end']) ? null : Carbon::createFromTimestamp($invoice['billing_end'], config('app.timezone')));
+                }
+            }
+            $sub->refresh();
+        }
+        match (true) {
+            in_array($status, ['cancelled', 'completed', 'expired'], true) => $this->statusEvent($sub, 'cancelled', $asked),
+            in_array($status, ['pending', 'halted'], true) => $this->statusEvent($sub, $status, $asked),
+            $status === 'active' && in_array($sub->status, ['pending', 'halted'], true) => $this->statusEvent($sub, 'active', $asked),
+            default => null,
+        };
+    }
+
+    /** The customer is back on the plan page without a card: did the bank or UPI app approve it meanwhile? */
+    public function syncWaiting(Workspace $workspace): void
+    {
+        if (! $workspace->needsFirstCard()) {
+            return;
+        }
+        $sub = CardSubscription::withoutGlobalScopes()->where('workspace_id', $workspace->id)->waitingForApproval()->latest('id')->first();
+        if ($sub) {
+            try {
+                $this->sync($sub);
+                $workspace->refresh();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
     /** Status news from the gateway. Late or repeated events must not undo a newer one. */
     public function statusEvent(CardSubscription $sub, string $status, int $eventAt): void
     {

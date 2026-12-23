@@ -21,7 +21,7 @@
             <div class="text-3xl font-bold mt-1">{{ $workspace->planName() }}</div>
             <div class="text-sm text-brand-100 mt-2">
                 @if ($workspace->needsFirstCard())
-                    Add your card below to start your free trial.
+                    Add your card or UPI below to start your free trial.
                 @elseif ($workspace->inBillingGrace() && $end?->isPast())
                     Payment is being processed. Your panel still works.
                 @elseif ($workspace->isExpired())

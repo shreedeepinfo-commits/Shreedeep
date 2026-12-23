@@ -20,9 +20,9 @@
     @if ($popup)
         <div data-step="start" hidden>
             <span class="w-12 h-12 rounded-full bg-brand-50 text-brand-600 grid place-items-center"><x-icon name="card" class="w-6 h-6" /></span>
-            <h2 class="text-xl font-bold text-slate-900 mt-4">Add your card and use your {{ $rules['days'] }}-day free trial</h2>
+            <h2 class="text-xl font-bold text-slate-900 mt-4">Add your card or UPI and use your {{ $rules['days'] }}-day free trial</h2>
             <p class="text-sm text-slate-600 mt-2">Send {{ $rules['messages'] }} messages free for {{ $rules['days'] }} days. You choose your plan and see its price in the next step.</p>
-            <button type="button" data-next class="mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white">Add card</button>
+            <button type="button" data-next class="mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white">Add card or UPI</button>
             <button type="button" data-close class="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Later</button>
         </div>
     @endif
@@ -53,7 +53,7 @@
                             };
                             $button = match (true) {
                                 ! $auto => "Pay ₹{$total} now",
-                                $trialOffer => 'Add card and start free trial',
+                                $trialOffer => 'Start free trial',
                                 $later !== null => 'Choose '.$p['name'],
                                 default => 'Pay and start '.$p['name'],
                             };
@@ -78,7 +78,7 @@
                 @endif
                 <label class="mt-4 flex gap-3 items-start text-sm"><input type="checkbox" name="agree" value="1" required class="mt-1">
                     <span>
-                        <span data-when="auto">I agree that this amount is debited from my card {{ match (true) { $trialOffer => 'after the trial', $later !== null => 'on '.$later->format('d M Y'), default => 'today' } }} and again each time the period ends, until I cancel.@if ($trialOffer) If I cancel during the free trial, nothing is charged for the plan.@endif</span>
+                        <span data-when="auto">I agree that this amount is debited from my card or UPI {{ match (true) { $trialOffer => 'after the trial', $later !== null => 'on '.$later->format('d M Y'), default => 'today' } }} and again each time the period ends, until I cancel.@if ($trialOffer) If I cancel during the free trial, nothing is charged for the plan.@endif</span>
                         @if ($rules['min_months'] > 0 && $offered->has('monthly'))<span data-when="monthly">Paying by the month has a minimum of <b>{{ $rules['min_months'] }} monthly payments</b>.</span>@endif
                         <span data-when="once">I agree to pay this amount now. It is paid once, without auto-debit.@if ($trialOffer) I can cancel within {{ $rules['refund_days'] }} days for a full refund.@endif</span>
                     </span>
