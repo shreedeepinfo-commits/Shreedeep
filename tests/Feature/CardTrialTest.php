@@ -555,20 +555,24 @@ class CardTrialTest extends TestCase
         $this->get("/admin/customers/{$this->ws->id}")->assertOk()->assertSee('Auto-debit')->assertSee('Trial messages: 0 / 50');
     }
 
-    public function test_customer_added_by_the_admin_gets_the_same_three_day_trial(): void
+    public function test_customer_added_by_the_admin_is_live_at_once_without_a_trial(): void
     {
         $admin = \App\Models\User::factory()->create();
         $admin->createWorkspace('Owner');
         $admin->forceFill(['is_super_admin' => true])->save();
         $this->actingAs($admin);
-        $this->get('/admin/customers')->assertOk()->assertSee('3-day free trial')->assertDontSee('14-day');
+        $this->get('/admin/customers')->assertOk()->assertDontSee('free trial')->assertSee('Paid for 24 months');
         $this->get('/admin/plans')->assertOk()->assertSee('3 days')->assertDontSee('14 days');
 
-        $this->post('/admin/customers', ['company' => 'Online Co', 'name' => 'A', 'email' => 'a@online.test'])->assertSessionHasNoErrors();
-        $this->assertTrue(\App\Models\Workspace::where('name', 'Online Co')->firstOrFail()->needsFirstCard());
+        $this->post('/admin/customers', ['company' => 'No Plan', 'name' => 'A', 'email' => 'a@x.test'])->assertSessionHasErrors(['plan', 'months']);
 
-        $this->post('/admin/customers', ['company' => 'Direct Co', 'name' => 'B', 'email' => 'b@direct.test', 'plan' => 'starter', 'months' => 3])->assertSessionHasNoErrors();
-        $direct = \App\Models\Workspace::where('name', 'Direct Co')->firstOrFail();
-        $this->assertTrue($direct->hasActivePlan() && ! $direct->needsFirstCard());
+        foreach (['starter' => false, 'pro' => true] as $plan => $crm) {
+            $this->post('/admin/customers', ['company' => "Direct {$plan}", 'name' => 'B', 'email' => "{$plan}@direct.test", 'plan' => $plan, 'months' => 24])->assertSessionHasNoErrors();
+            $ws = \App\Models\Workspace::where('name', "Direct {$plan}")->firstOrFail();
+            $this->assertSame(['active', 'biennial', null], [$ws->status(), $ws->plan_cycle, $ws->trial_ends_at]);
+            $this->assertFalse($ws->needsFirstCard() || $ws->hasTrialMessageLimit());
+            $this->assertSame($crm, $ws->hasCrm());
+        }
+        $this->actingAs($ws->owner)->get('/dashboard')->assertOk()->assertDontSee('id="plan-sheet"', false);
     }
 }

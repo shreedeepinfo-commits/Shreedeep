@@ -12,14 +12,14 @@
         <input name="name" value="{{ old('name') }}" required maxlength="255" placeholder="Owner name" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
         <input type="email" name="email" value="{{ old('email') }}" required maxlength="255" placeholder="Login email" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
         <input name="phone" value="{{ old('phone') }}" maxlength="16" placeholder="Phone (optional)" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
-        <select name="plan" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
-            <option value="">{{ \App\Services\Billing\CardBilling::enabled() ? config('billing.card_trial.days').'-day free trial (client adds card or UPI)' : config('billing.trial_days').'-day free trial' }}</option>
-            @foreach (config('billing.plans') as $k => $p)<option value="{{ $k }}" @selected(old('plan') === $k)>{{ $p['name'] }} plan (paid outside)</option>@endforeach
+        <select name="plan" required aria-label="Plan" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
+            <option value="">Choose the plan they paid for</option>
+            @foreach (config('billing.plans') as $k => $p)<option value="{{ $k }}" @selected(old('plan') === $k)>{{ $p['name'] }}</option>@endforeach
         </select>
-        <select name="months" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
-            @foreach ([1, 3, 6, 12] as $m)<option value="{{ $m }}">{{ $m }} month{{ $m > 1 ? 's' : '' }}</option>@endforeach
+        <select name="months" required aria-label="Paid for" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
+            @foreach (config('billing.cycles') as $c)<option value="{{ $c['months'] }}" @selected((int) old('months', 1) === $c['months'])>Paid for {{ $c['months'] }} month{{ $c['months'] > 1 ? 's' : '' }}</option>@endforeach
         </select>
-        <div class="md:col-span-3 flex items-center gap-3"><x-btn icon="user-plus">Create user</x-btn><span class="text-xs text-slate-500">Login details are shown once after creating. The user gets the full WhatsApp panel and connects their own number.</span></div>
+        <div class="md:col-span-3 flex items-center gap-3"><x-btn icon="user-plus">Create user</x-btn><span class="text-xs text-slate-500">For clients who paid you directly. The plan is live at once: no trial, no card. Login details are shown once after creating.</span></div>
     </form>
 </details>
 

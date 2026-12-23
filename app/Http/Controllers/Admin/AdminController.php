@@ -107,7 +107,7 @@ class AdminController extends Controller
         return back()->with('status', $msg);
     }
 
-    /** Create a direct user (customer) with a ready login: the normal free trial, or a plan granted by the super admin. */
+    /** Create a direct customer who paid outside the panel: ready login, plan live at once, no trial and no card. */
     public function storeCustomer(Request $request)
     {
         $data = $request->validate([
@@ -115,26 +115,29 @@ class AdminController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'regex:/^\+?\d{10,15}$/'],
-            'plan' => ['nullable', Rule::in(array_keys(config('billing.plans')))],
-            'months' => ['nullable', 'integer', 'min:1', 'max:36'],
+            'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
+            'months' => ['required', 'integer', 'min:1', 'max:36'],
         ]);
         $password = \Illuminate\Support\Str::password(12, symbols: false);
         $workspace = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $password) {
             $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'password' => $password]);
             $workspace = $user->createWorkspace($data['company']);
-            $workspace->forceFill(['billing_phone' => $data['phone'] ?? null, 'billing_email' => $data['email']]
-                + (! empty($data['plan']) ? ['plan' => $data['plan'], 'plan_cycle' => 'monthly', 'plan_ends_at' => now()->addMonthsNoOverflow((int) ($data['months'] ?? 1))] : []))->save();
-            if (empty($data['plan']) && CardBilling::enabled()) { // same rules as a customer who signs up
+            if (CardBilling::enabled()) { // same plan rules as a customer who signs up, such as CRM only in Pro
                 CardBilling::requireCard($workspace);
             }
+            $months = (int) $data['months'];
+            $workspace->forceFill([
+                'billing_phone' => $data['phone'] ?? null, 'billing_email' => $data['email'], 'trial_ends_at' => null, 'plan' => $data['plan'],
+                'plan_cycle' => collect(config('billing.cycles'))->search(fn ($c) => $c['months'] === $months) ?: 'monthly',
+                'plan_ends_at' => now()->addMonthsNoOverflow($months),
+            ])->save();
 
             return $workspace;
         });
 
         return redirect()->route('admin.customers.show', $workspace)
             ->with('credentials', ['name' => $workspace->name, 'email' => $data['email'], 'password' => $password, 'url' => url('/login')])
-            ->with('status', $workspace->name.' is ready'.(! empty($data['plan']) ? ' on the '.config("billing.plans.{$data['plan']}.name").' plan.'
-                : (CardBilling::enabled() ? '. The free trial starts when they add a card or UPI.' : ' with a free trial.')));
+            ->with('status', $workspace->name.' is live on the '.config("billing.plans.{$data['plan']}.name").' plan until '.$workspace->plan_ends_at->format('d M Y').'.');
     }
 
     public function suspend(Workspace $workspace)
