@@ -26,20 +26,8 @@ class LayoutTest extends TestCase
             ->assertSee('Active Chatbots')
             ->assertSee('Ready to reach your customers?')
             ->assertSee('Not connected')
-            ->assertSee('0 of 5 done');
-    }
-
-    public function test_coming_soon_pages(): void
-    {
-        $user = User::factory()->create();
-        $user->createWorkspace('Shop');
-
-        foreach (array_keys(\App\Http\Controllers\ComingSoonController::FEATURES) as $key) {
-            $this->actingAs($user)->get("/soon/{$key}")->assertOk()->assertSee('What you will get');
-        }
-        $this->get('/soon/whatsapp-flows')->assertSee('Meta Flows');
-        $this->get('/soon/integrations')->assertNotFound();
-        $this->get('/soon/nope')->assertNotFound();
+            ->assertSee('0 of 5 done')
+            ->assertDontSee('coming soon');
     }
 
     public function test_switch_workspace_only_to_own(): void

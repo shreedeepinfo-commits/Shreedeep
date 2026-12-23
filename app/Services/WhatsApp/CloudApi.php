@@ -152,6 +152,32 @@ class CloudApi
         return $this->sendMessage($phoneNumberId, ['to' => $to, 'type' => 'template', 'template' => $template]);
     }
 
+    /** Replace the JSON of a draft WhatsApp Flow. */
+    public function uploadFlowJson(string $flowId, string $json): array
+    {
+        return $this->handle($this->http()
+            ->attach('file', $json, 'flow.json', ['Content-Type' => 'application/json'])
+            ->post("{$flowId}/assets", ['name' => 'flow.json', 'asset_type' => 'FLOW_JSON']));
+    }
+
+    /** Message with a button that opens a published WhatsApp Flow. */
+    public function sendFlow(string $phoneNumberId, string $to, string $body, string $button, string $flowId, string $token): array
+    {
+        return $this->sendMessage($phoneNumberId, [
+            'recipient_type' => 'individual',
+            'to' => $to,
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'flow',
+                'body' => ['text' => $body],
+                'action' => ['name' => 'flow', 'parameters' => [
+                    'flow_message_version' => '3', 'flow_id' => $flowId, 'flow_cta' => $button, 'flow_token' => $token,
+                    'flow_action' => 'navigate', 'flow_action_payload' => ['screen' => 'FORM'],
+                ]],
+            ],
+        ]);
+    }
+
     /** Reply buttons (max 3, title <= 20 chars). $buttons = [[id, title], ...] */
     public function sendButtons(string $phoneNumberId, string $to, string $body, array $buttons): array
     {

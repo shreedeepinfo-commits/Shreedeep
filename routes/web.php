@@ -9,7 +9,6 @@ use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AutomationController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CardSubscriptionController;
-use App\Http\Controllers\ComingSoonController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ContactController;
@@ -23,6 +22,7 @@ use App\Http\Controllers\InboxController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\WaFormController;
 use App\Http\Controllers\WidgetController;
 use App\Http\Controllers\WhatsappSignupBridgeController;
 use App\Http\Controllers\QuickReplyController;
@@ -123,7 +123,7 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/workspaces/switch', [WorkspaceController::class, 'switch'])->name('workspaces.switch');
-    Route::get('/soon/{feature}', ComingSoonController::class)->name('soon');
+    Route::redirect('/soon/whatsapp-flows', '/whatsapp-flows'); // old address of the page
 
     Route::get('/support', [SupportController::class, 'index'])->name('support.index');
     Route::post('/support', [SupportController::class, 'store'])->middleware('throttle:10,1')->name('support.store');
@@ -148,6 +148,7 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
     Route::get('/quick-replies', [QuickReplyController::class, 'index'])->name('quick-replies.index');
     Route::get('/inbox/{contact}', [InboxController::class, 'index'])->name('inbox.show');
     Route::post('/inbox/{contact}', [InboxController::class, 'reply'])->name('inbox.reply');
+    Route::post('/inbox/{contact}/form', [InboxController::class, 'sendForm'])->name('inbox.form');
     Route::post('/inbox/{contact}/assign', [InboxController::class, 'assign'])->name('inbox.assign');
     Route::post('/inbox/{contact}/status', [InboxController::class, 'status'])->name('inbox.status');
     Route::post('/inbox/{contact}/tags', [InboxController::class, 'tags'])->name('inbox.tags');
@@ -194,6 +195,12 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::resource('flows', FlowController::class)->except('show');
         Route::post('/flows/{flow}/toggle', [FlowController::class, 'toggle'])->name('flows.toggle');
         Route::post('/flows/{flow}/duplicate', [FlowController::class, 'duplicate'])->name('flows.duplicate');
+
+        Route::resource('whatsapp-flows', WaFormController::class)->names('wa-forms')->parameters(['whatsapp-flows' => 'form']);
+        Route::post('/whatsapp-flows/{form}/duplicate', [WaFormController::class, 'duplicate'])->name('wa-forms.duplicate');
+        Route::post('/whatsapp-flows/{form}/refresh', [WaFormController::class, 'refresh'])->middleware('throttle:20,1')->name('wa-forms.refresh');
+        Route::post('/whatsapp-flows/{form}/stop', [WaFormController::class, 'stop'])->name('wa-forms.stop');
+        Route::get('/whatsapp-flows/{form}/export', [WaFormController::class, 'export'])->name('wa-forms.export');
 
         Route::get('/subscription', [SubscriptionController::class, 'index'])->name('subscription.index');
         Route::put('/subscription/billing', [SubscriptionController::class, 'billing'])->name('subscription.billing');
