@@ -198,6 +198,7 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::get('/subscription', [SubscriptionController::class, 'index'])->name('subscription.index');
         Route::put('/subscription/billing', [SubscriptionController::class, 'billing'])->name('subscription.billing');
         Route::post('/subscription/checkout', [SubscriptionController::class, 'checkout'])->middleware('throttle:10,1')->name('subscription.checkout');
+        Route::get('/subscription/card', fn () => redirect()->route('subscription.index')); // typed address or reopened tab
         Route::post('/subscription/card', [CardSubscriptionController::class, 'start'])->middleware('throttle:10,1')->name('subscription.card.start');
         Route::post('/subscription/card/cancel', [CardSubscriptionController::class, 'cancel'])->middleware('throttle:10,1')->name('subscription.card.cancel');
         Route::post('/subscription/refund', [CardSubscriptionController::class, 'refund'])->middleware('throttle:10,1')->name('subscription.refund');

@@ -65,4 +65,10 @@ class ErrorPopupTest extends TestCase
         $this->from('/subscription')->put('/subscription/billing', [])->assertRedirect('/subscription');
         $this->get('/subscription')->assertOk()->assertSee('id="error-popup"', false)->assertSee('Please check these');
     }
+
+    public function test_reopening_the_payment_address_goes_to_the_subscription_page(): void
+    {
+        $this->signIn();
+        $this->get('/subscription/card', self::PAGE)->assertRedirect('/subscription');
+    }
 }
