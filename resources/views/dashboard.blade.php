@@ -35,7 +35,7 @@
         @foreach ([
             ['WhatsApp API', $account ? 'Business Profile' : 'Not connected', 'whatsapp', 'text-white'],
             ['WhatsApp Status', $connected ? 'LIVE' : ($account ? strtoupper($account->status) : 'OFFLINE'), 'pulse', $connected ? 'text-emerald-300' : 'text-red-300'],
-            ['Quality Rating', $quality ?? '—', 'shield', $qualityColor],
+            ['Quality Rating', $account?->qualityLabel() ?? '—', 'shield', $qualityColor],
             ['Messaging Limit', $account?->messaging_limit ?? '—', 'chat', 'text-white'],
             ['Profile Name', $account?->verified_name ?? '—', 'user', 'text-white'],
         ] as [$label, $value, $icon, $color])

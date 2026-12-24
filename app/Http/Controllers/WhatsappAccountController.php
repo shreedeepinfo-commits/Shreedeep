@@ -104,15 +104,8 @@ class WhatsappAccountController extends Controller
     public function refresh(WhatsappAccount $account)
     {
         try {
-            $info = $account->api()->phoneNumber($account->phone_number_id);
-            $account->update([
-                'display_phone_number' => $info['display_phone_number'] ?? $account->display_phone_number,
-                'verified_name' => $info['verified_name'] ?? $account->verified_name,
-                'quality_rating' => $info['quality_rating'] ?? null,
-                'messaging_limit' => $info['messaging_limit_tier'] ?? null,
-                'status' => 'connected',
-                'last_error' => null,
-            ]);
+            $account->copyDetails($account->api()->phoneNumber($account->phone_number_id));
+            $account->update(['status' => 'connected', 'last_error' => null]);
         } catch (CloudApiException $e) {
             $account->update(['status' => 'error', 'last_error' => $e->getMessage()]);
 

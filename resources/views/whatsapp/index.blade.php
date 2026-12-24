@@ -29,7 +29,8 @@
                 </div>
                 <div class="mt-2 flex gap-2 text-xs">
                     <span class="px-2 py-0.5 rounded {{ $account->status === 'connected' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800' }}">{{ $account->status }}</span>
-                    @if ($account->quality_rating)<span class="px-2 py-0.5 rounded bg-slate-100">Quality: {{ $account->quality_rating }}</span>@endif
+                    <span class="px-2 py-0.5 rounded {{ ['GREEN' => 'bg-emerald-100 text-emerald-800', 'YELLOW' => 'bg-amber-100 text-amber-800', 'RED' => 'bg-red-100 text-red-800'][$account->quality_rating] ?? 'bg-slate-100' }}"
+                          @if ($account->qualityLabel() === 'Not rated yet') title="Meta gives a rating after this number has sent enough messages." @endif>Quality: {{ $account->qualityLabel() }}</span>
                     @if ($account->messaging_limit)<span class="px-2 py-0.5 rounded bg-slate-100">Limit: {{ $account->messaging_limit }}</span>@endif
                 </div>
                 @if ($account->last_error)<div class="mt-2 text-xs text-amber-700 whitespace-pre-line">{{ $account->last_error }}</div>@endif

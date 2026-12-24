@@ -139,4 +139,46 @@ class WhatsappConnectTest extends TestCase
         $this->assertStringContainsString('Create your own template', session('errors')->first('to'));
         $this->assertStringContainsString('Create your own template', \App\Support\MetaErrors::hint('131058'));
     }
+
+    public function test_quality_is_copied_from_meta_every_hour_and_shown_in_plain_words(): void
+    {
+        $user = $this->owner();
+        $make = fn ($id, $extra = []) => WhatsappAccount::create([
+            'workspace_id' => $user->current_workspace_id, 'waba_id' => '999', 'phone_number_id' => $id, 'access_token' => 'tok',
+            'status' => 'connected', 'quality_rating' => 'UNKNOWN', ...$extra,
+        ]);
+        $broken = $make('444');
+        $account = $make('555', ['last_error' => 'keep me']);
+
+        $this->actingAs($user)->get('/whatsapp')->assertSee('Quality: Not rated yet')->assertDontSee('UNKNOWN');
+
+        Http::fake([
+            '*/444*' => Http::response(['error' => ['message' => 'Expired token', 'code' => 190]], 401),
+            '*/555*' => Http::response(['quality_rating' => 'GREEN', 'messaging_limit_tier' => 'TIER_250']),
+        ]);
+        $this->artisan('whatsapp:refresh-numbers')->assertSuccessful();
+
+        $account->refresh();
+        $this->assertSame(['GREEN', 'TIER_250', 'keep me'], [$account->quality_rating, $account->messaging_limit, $account->last_error]);
+        $this->assertSame(['UNKNOWN', 'connected'], [$broken->fresh()->quality_rating, $broken->fresh()->status]);
+        $this->get('/whatsapp')->assertSee('Quality: High');
+        $this->get('/dashboard')->assertOk()->assertSee('Not rated yet')->assertDontSee('UNKNOWN');
+        $broken->delete();
+        $this->get('/dashboard')->assertOk()->assertSee('High')->assertDontSee('UNKNOWN');
+    }
+
+    public function test_refresh_button_updates_quality(): void
+    {
+        $user = $this->owner();
+        $account = WhatsappAccount::create([
+            'workspace_id' => $user->current_workspace_id, 'waba_id' => '999', 'phone_number_id' => '555', 'access_token' => 'tok',
+            'quality_rating' => 'UNKNOWN', 'status' => 'error', 'last_error' => 'old',
+        ]);
+        Http::fake(['*/555*' => Http::response(['quality_rating' => 'YELLOW'])]);
+
+        $this->actingAs($user)->post("/whatsapp/{$account->id}/refresh")->assertSessionHas('status');
+
+        $account->refresh();
+        $this->assertSame(['YELLOW', 'connected', null], [$account->quality_rating, $account->status, $account->last_error]);
+    }
 }

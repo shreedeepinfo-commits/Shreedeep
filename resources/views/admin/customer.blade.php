@@ -55,7 +55,7 @@
                 <div class="flex items-center gap-3 py-2 text-sm">
                     <x-icon name="whatsapp" class="w-4 h-4 text-emerald-600" />
                     <span class="flex-1">{{ $n->label() }}</span>
-                    <span class="text-xs text-slate-500">{{ $n->status }} · quality {{ $n->quality_rating ?? '—' }} · limit {{ $n->messaging_limit ?? '—' }}</span>
+                    <span class="text-xs text-slate-500">{{ $n->status }} · quality {{ $n->qualityLabel() }} · limit {{ $n->messaging_limit ?? '—' }}</span>
                 </div>
             @empty
                 <div class="text-sm text-slate-500">No number connected yet.</div>
