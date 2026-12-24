@@ -2,7 +2,7 @@
 @php use App\Support\Num; @endphp
 
 @section('content')
-<x-page-header title="Payments & invoices" subtitle="Every plan payment on the platform, with GST invoices." />
+<x-page-header title="Payments & invoices" subtitle="{{ config('billing.auto_invoice') ? 'Every plan payment on the platform, with GST invoices.' : 'Every plan payment on the platform. Invoices are made by hand; open a customer to see their billing details.' }}" />
 
 <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
     <x-stat-card label="Paid payments" :value="Num::indian($totals->n ?? 0)" sub="All time" icon="card" />
@@ -12,7 +12,7 @@
 </div>
 
 <div class="flex gap-2 mb-4">
-    @foreach (['' => 'All', 'paid' => 'Paid', 'created' => 'Not completed', 'failed' => 'Failed'] as $k => $l)
+    @foreach (['' => 'All', 'paid' => 'Paid', 'created' => 'Not completed', 'failed' => 'Failed', 'refunded' => 'Refunded'] as $k => $l)
         <a href="{{ route('admin.payments', array_filter(['status' => $k])) }}" class="px-4 py-2 rounded-xl text-sm font-semibold {{ ($status ?? '') === $k ? 'bg-brand-600 text-white' : 'bg-white border border-slate-200 text-slate-600' }}">{{ $l }}</a>
     @endforeach
 </div>

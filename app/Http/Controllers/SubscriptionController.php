@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\Billing\Billing;
+use App\Services\Billing\CardBilling;
 use App\Services\Billing\Cashfree;
 use App\Services\Billing\Razorpay;
 use App\Support\CurrentWorkspace;
@@ -19,6 +20,7 @@ class SubscriptionController extends Controller
     public function index()
     {
         $workspace = $this->current->get();
+        app(CardBilling::class)->syncWaiting($workspace);
 
         return view('subscription.index', [
             'workspace' => $workspace,
@@ -44,20 +46,22 @@ class SubscriptionController extends Controller
         ]));
     }
 
+    /** Billing details are only compulsory when the panel makes the GST invoice itself. */
     public function billing(Request $request)
     {
+        $needed = config('billing.auto_invoice') ? 'required' : 'nullable';
         $data = $request->validate([
-            'billing_name' => ['required', 'string', 'max:255'],
+            'billing_name' => [$needed, 'string', 'max:255'],
             'billing_gstin' => ['nullable', 'string', 'regex:/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/'],
             'billing_address' => ['nullable', 'string', 'max:500'],
-            'billing_state' => ['required', Rule::in(config('billing.states'))],
+            'billing_state' => [$needed, Rule::in(config('billing.states'))],
             'billing_email' => ['nullable', 'email', 'max:255'],
             'billing_phone' => ['nullable', 'regex:/^\+?\d{10,15}$/'],
         ], ['billing_gstin.regex' => 'This GSTIN does not look right (15 characters, like 08ABCDE1234F1Z5).']);
         $data['billing_gstin'] = isset($data['billing_gstin']) ? strtoupper($data['billing_gstin']) : null;
         $this->current->get()->update($data);
 
-        return back()->with('status', 'Billing details saved. They will appear on your next invoice.');
+        return back()->with('status', 'Billing details saved.');
     }
 
     public function checkout(Request $request)
@@ -71,10 +75,16 @@ class SubscriptionController extends Controller
         if ($workspace->reseller_id) {
             return back()->withErrors(['plan' => 'Your plan is managed by '.$workspace->reseller->name.'. Please contact them to renew.']);
         }
-        if (! $workspace->billing_state) {
+        if ($workspace->requires_card && CardBilling::autoDebit($data['plan'], $data['cycle'])) {
+            return back()->withErrors(['plan' => 'This account pays by auto-debit. Choose a plan below.']);
+        }
+        if (config('billing.auto_invoice') && ! $workspace->billing_state) {
             return back()->withErrors(['billing_state' => 'Please fill your billing details first (needed for the GST invoice).']);
         }
         $payment = Billing::newOrder($workspace, $request->user(), $data['plan'], $data['cycle'], $data['gateway']);
+        if ($workspace->requires_card && CardBilling::trialAvailable($workspace)) {
+            $payment->update(['meta' => ($payment->meta ?? []) + ['refund_days' => (int) config('billing.card_trial.refund_days')]]);
+        }
 
         if ($data['gateway'] === 'test') {
             Billing::markPaid($payment, 'test_'.$payment->id);
@@ -121,7 +131,14 @@ class SubscriptionController extends Controller
             || ! Razorpay::validPaymentSignature($orderId, $data['razorpay_payment_id'], $data['razorpay_signature'])) {
             return redirect()->route('subscription.index')->withErrors(['plan' => 'We could not verify this payment. If money was taken, it will be confirmed automatically in a few minutes.']);
         }
-        Billing::markPaid($payment, $data['razorpay_payment_id']);
+        try {
+            Billing::markPaid($payment, $data['razorpay_payment_id']);
+        } catch (Throwable $e) {
+            report($e); // paid, but an old auto-debit could not be stopped yet: the webhook tries again
+            if ($payment->fresh()->status !== 'paid') {
+                throw $e;
+            }
+        }
 
         return redirect()->route('subscription.index')->with('status', 'Payment received. Your '.$payment->planName().' plan is active.');
     }

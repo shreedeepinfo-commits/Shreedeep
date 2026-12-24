@@ -15,12 +15,12 @@
         'Messaging' => [
             ['Campaigns', 'campaigns.index', 'megaphone'],
             ['Templates', 'templates.index', 'document'],
-            ['Contacts & CRM', 'contacts.index', 'users'],
+            [($currentWorkspace ?? null)?->hasCrm() ?? true ? 'Contacts & CRM' : 'Contacts', 'contacts.index', 'users'],
         ],
         'Automation' => [
             ['Chatbot Builder', 'flows.index', 'bot'],
             ['Automations', 'automations.index', 'bolt'],
-            ['WhatsApp Flows', ['soon', 'whatsapp-flows'], 'form'],
+            ['WhatsApp Flows', 'wa-forms.index', 'form'],
         ],
         'Developers' => [
             ['Integrations', 'integrations.index', 'plug'],
@@ -30,6 +30,7 @@
             ['Team Management', 'team.index', 'team'],
             ['Analytics', 'analytics.index', 'chart'],
             ['Subscription', 'subscription.index', 'card'],
+            ['WhatsApp Profile', 'wa-profile.index', 'whatsapp'],
             ['WhatsApp Settings', 'whatsapp.index', 'cog'],
             ['Help & Support', 'support.index', 'help'],
         ],
@@ -59,15 +60,13 @@
                     @if ($section !== '')<div class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-brand-400">{{ $section }}</div>@endif
                     @foreach ($items as [$label, $route, $icon])
                         @php
-                            $soon = is_array($route);
-                            $url = $soon ? route($route[0], $route[1]) : route($route);
-                            $active = $soon ? request()->is('soon/'.$route[1]) : request()->routeIs(Str::before($route, '.').'*');
+                            $url = route($route);
+                            $active = request()->routeIs(Str::before($route, '.').'*');
                         @endphp
                         <a href="{{ $url }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm mb-0.5 transition
                             {{ $active ? 'bg-brand-600 text-white font-semibold shadow-lg shadow-brand-900/50' : 'hover:bg-white/5 hover:text-white' }}">
                             <x-icon :name="$icon" />
                             <span class="flex-1">{{ $label }}</span>
-                            @if ($soon)<span class="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-brand-200">Soon</span>@endif
                             @if ($route === 'inbox.index' && ($topBar['unread'] ?? 0) > 0)<span class="text-[11px] min-w-5 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white font-semibold text-center">{{ $topBar['unread'] }}</span>@endif
                         </a>
                     @endforeach
@@ -84,6 +83,11 @@
                 <span class="block text-brand-300">{{ $metaConnected ? $topBar['account']->display_phone_number : 'Connect your number' }}</span>
             </span>
         </a>
+        @if (auth()->user()->is_super_admin)
+            <a href="{{ route('admin.dashboard') }}" class="mx-3 mt-3 flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600"><x-icon name="crown" /> Super Admin panel</a>
+        @elseif (auth()->user()->reseller_id)
+            <a href="{{ route('reseller.dashboard') }}" class="mx-3 mt-3 flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600"><x-icon name="team" /> Partner panel</a>
+        @endif
         <form method="POST" action="{{ route('logout') }}" class="p-3 border-t border-white/10">
             @csrf
             <button class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 hover:text-white"><x-icon name="logout" /> Log out</button>
@@ -101,12 +105,23 @@
                 </div>
 
                 <div class="ml-auto hidden xl:flex items-center gap-2">
-                    @foreach ([['Marketing', $topBar['marketing'] ?? 0, 'send', 'text-brand-600'], ['Utility', $topBar['utility'] ?? 0, 'chat', 'text-sky-600'], ['Service', $topBar['service'] ?? 0, 'chat', 'text-emerald-600']] as [$label, $count, $icon, $color])
-                        <div class="px-3 py-1.5 rounded-xl border border-slate-200" title="{{ $label }} messages sent this month">
-                            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{{ $label }}</div>
-                            <div class="flex items-center gap-1 font-semibold {{ $color }}"><x-icon :name="$icon" class="w-4 h-4" /> {{ number_format($count) }}</div>
+                    @php
+                        $rates = config('whatsapp.rates');
+                        $estCost = ($topBar['marketing'] ?? 0) * ($rates['MARKETING'] ?? 0) + ($topBar['utility'] ?? 0) * ($rates['UTILITY'] ?? 0);
+                    @endphp
+                    <div class="flex items-center gap-1 px-2 py-1 rounded-xl border border-slate-200" title="Messages sent this month. Usage only: WhatsApp charges are paid by you directly to Meta (card in your Meta account). There are no credits in this panel.">
+                        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1 leading-tight">Sent this<br>month</span>
+                        @foreach ([['Marketing', $topBar['marketing'] ?? 0, 'text-brand-600'], ['Utility', $topBar['utility'] ?? 0, 'text-sky-600'], ['Service', $topBar['service'] ?? 0, 'text-emerald-600']] as [$label, $count, $color])
+                            <div class="px-2 border-l border-slate-100">
+                                <div class="text-[10px] text-slate-400">{{ $label }}</div>
+                                <div class="font-semibold {{ $color }} text-sm">{{ number_format($count) }}</div>
+                            </div>
+                        @endforeach
+                        <div class="px-2 border-l border-slate-100">
+                            <div class="text-[10px] text-slate-400">Meta bill (est.)</div>
+                            <div class="font-semibold text-slate-700 text-sm">≈ ₹{{ \App\Support\Num::indian($estCost) }}</div>
                         </div>
-                    @endforeach
+                    </div>
                     <a href="{{ ($isManager ?? false) ? route('whatsapp.index') : '#' }}" class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-brand-300">
                         <span class="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 grid place-items-center"><x-icon name="whatsapp" class="w-4 h-4" /></span>
                         <span>
@@ -149,7 +164,28 @@
             @endif
             @if ($currentWorkspace ?? null)
                 @php $daysLeft = $currentWorkspace->daysLeft(); @endphp
-                @if ($currentWorkspace->isExpired())
+                @if ($currentWorkspace->needsFirstCard())
+                    @unless (request()->routeIs('subscription.*'))
+                    <div class="mb-5 rounded-xl bg-brand-50 border border-brand-100 text-brand-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
+                        <x-icon name="card" class="w-5 h-5" />
+                        <span class="flex-1"><b>Add your card or UPI to start your free trial.</b> You can look around, but sending and changes start after that.</span>
+                        @if ($isManager ?? false)<a href="{{ route('subscription.index') }}" class="font-semibold underline">Add card or UPI</a>@endif
+                    </div>
+                    @endunless
+                @elseif (($cardSub = $currentWorkspace->cardSubscription()) && $cardSub->isLive())
+                    @if ($cardSub->status === 'pending')
+                        <div class="mb-5 rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
+                            <x-icon name="card" class="w-5 h-5" />
+                            <span class="flex-1"><b>The auto-debit failed.</b> We will try again. Check your card or UPI so that sending does not stop.</span>
+                            @if ($isManager ?? false)<a href="{{ route('subscription.index') }}" class="font-semibold underline">Check payment</a>@endif
+                        </div>
+                    @elseif ($cardSub->status === 'trial')
+                        <div class="mb-5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
+                            <x-icon name="clock" class="w-5 h-5" />
+                            <span class="flex-1">Free trial: {{ $currentWorkspace->trial_messages_used }} of {{ $currentWorkspace->trial_message_limit }} messages used. ₹{{ number_format($cardSub->total, 2) }} will be debited on <b>{{ $cardSub->starts_at->format('d M Y') }}</b>.</span>
+                        </div>
+                    @endif
+                @elseif ($currentWorkspace->isExpired())
                     <div class="mb-5 rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
                         <x-icon name="card" class="w-5 h-5" />
                         <span class="flex-1"><b>Your {{ $currentWorkspace->plan_ends_at ? 'plan' : 'free trial' }} has ended.</b> You can still see everything, but sending and changes are paused until you renew.</span>
@@ -175,6 +211,10 @@
         </main>
     </div>
 </div>
+@if (request()->isMethod('get') && ! request()->routeIs('subscription.index') && ($isManager ?? false) && ! session('impersonator_id') && ($currentWorkspace ?? null)?->needsFirstCard() && \App\Services\Billing\CardBilling::gateway())
+    @include('subscription._plan_sheet')
+@endif
+@include('partials.error_popup')
 @stack('scripts')
 </body>
 </html>

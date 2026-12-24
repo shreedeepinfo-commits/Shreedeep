@@ -19,7 +19,7 @@
         ],
         'Plan & billing' => [
             ['How does the free trial work?', 'Every new account gets a free trial with Growth plan features. Choose a plan any time from Subscription; your trial days are not lost when you switch.'],
-            ['Will I get a GST invoice?', 'Yes. Every payment creates a GST invoice. Add your GSTIN in Subscription → Billing details to claim input tax credit.'],
+            ['Will I get a GST invoice?', (config('billing.auto_invoice') ? 'Yes. Every payment creates a GST invoice.' : 'Yes. We send you a GST invoice after your payment.').' Add your GSTIN in Subscription → Billing details to claim input tax credit.'],
             ['What happens when my plan ends?', 'You can still see everything, but sending and changes are paused until you renew. Nothing is deleted.'],
         ],
     ];

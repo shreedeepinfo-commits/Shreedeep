@@ -55,7 +55,7 @@
                 <div class="flex items-center gap-3 py-2 text-sm">
                     <x-icon name="whatsapp" class="w-4 h-4 text-emerald-600" />
                     <span class="flex-1">{{ $n->label() }}</span>
-                    <span class="text-xs text-slate-500">{{ $n->status }} · quality {{ $n->quality_rating ?? '—' }} · limit {{ $n->messaging_limit ?? '—' }}</span>
+                    <span class="text-xs text-slate-500">{{ $n->status }} · quality {{ $n->qualityLabel() }} · limit {{ $n->messaging_limit ?? '—' }}</span>
                 </div>
             @empty
                 <div class="text-sm text-slate-500">No number connected yet.</div>
@@ -106,6 +106,20 @@
             <textarea name="admin_note" rows="4" maxlength="1000" placeholder="Only super admins see this." class="{{ $input }}">{{ $w->admin_note }}</textarea>
             <x-btn variant="outline">Save note</x-btn>
         </form>
+
+        @if ($cardSub = $w->cardSubscription())
+            <div class="{{ $card }}">
+                <div class="font-semibold">Auto-debit</div>
+                <div class="text-sm text-slate-600 mt-2 space-y-0.5">
+                    <div>{{ $cardSub->planName() }} · ₹{{ number_format($cardSub->total, 2) }} every {{ $cardSub->every() }} {{ $cardSub->card }}</div>
+                    <div>Status: <b>{{ ['trial' => 'Free trial', 'active' => 'On', 'pending' => 'Debit failed, retrying', 'halted' => 'Stopped after failed debits', 'cancelled' => 'Cancelled'][$cardSub->status] ?? $cardSub->status }}</b></div>
+                    <div>Next debit: {{ $cardSub->nextDebitAt()?->format('d M Y') ?? 'None' }}</div>
+                    <div>Paid months: {{ $cardSub->paidMonths() }} @if ($cardSub->min_months) of {{ $cardSub->min_months }} minimum @endif</div>
+                    @if ($w->hasTrialMessageLimit())<div>Trial messages: {{ $w->trial_messages_used }} / {{ $w->trial_message_limit }}</div>@endif
+                    @if ($cardSub->cancel_requested_at)<div>Customer asked to cancel on {{ $cardSub->cancel_requested_at->format('d M Y') }}</div>@endif
+                </div>
+            </div>
+        @endif
 
         <div class="{{ $card }}">
             <div class="font-semibold">Billing details</div>

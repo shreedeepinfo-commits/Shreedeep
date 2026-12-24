@@ -1,7 +1,7 @@
-@extends('layouts.app', ['title' => 'Contacts & CRM'])
+@extends('layouts.app', ['title' => $currentWorkspace->hasCrm() ? 'Contacts & CRM' : 'Contacts'])
 
 @section('content')
-<x-page-header title="Contacts & CRM" subtitle="Your customers, lists, leads and follow-ups in one place. Lists of 20,000+ numbers are fine.">
+<x-page-header :title="$currentWorkspace->hasCrm() ? 'Contacts & CRM' : 'Contacts'" subtitle="Your customers and lists in one place. Lists of 20,000+ numbers are fine.">
     @if ($isManager)<x-btn :href="route('contacts.export', request()->query())" variant="outline" icon="upload">Export</x-btn>@endif
     <x-btn :href="route('contacts.create')" variant="outline" icon="user-plus">Add contact</x-btn>
     @if ($isManager)<x-btn href="#new-list" icon="plus" onclick="document.getElementById('new-list').scrollIntoView({behavior:'smooth'})">New list</x-btn>@endif
@@ -12,7 +12,9 @@
 <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
     <x-stat-card label="Total contacts" :value="\App\Support\Num::indian($stats['total'])" icon="users" :href="route('contacts.index')" />
     <x-stat-card label="Subscribed" :value="\App\Support\Num::indian($stats['subscribed'])" sub="Can receive campaigns" icon="check" tone="green" :href="route('contacts.index', ['segment' => 'subscribed'])" />
+    @if ($currentWorkspace->hasCrm())
     <x-stat-card label="Follow-ups due" :value="number_format($stats['followUps'])" sub="Today and overdue" icon="calendar" tone="sky" :href="route('crm.followups')" />
+    @endif
     <x-stat-card label="Opted out / Blacklisted" :value="number_format($stats['optedOut']).' / '.number_format($stats['blacklisted'])" sub="Never get campaigns" icon="alert" tone="red" :href="route('contacts.index', ['segment' => 'blacklisted'])" />
 </div>
 
@@ -38,10 +40,12 @@
                 <x-icon name="search" class="w-4 h-4 absolute left-3 top-3 text-slate-400" />
                 <input name="q" value="{{ request('q') }}" placeholder="Search name, phone, email" class="w-full border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-sm">
             </div>
+            @if ($currentWorkspace->hasCrm())
             <select name="stage" onchange="this.form.submit()" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
                 <option value="">All stages</option>
                 @foreach (\App\Models\Contact::LEAD_STATUSES as $key => [$label])<option value="{{ $key }}" @selected(request('stage') === $key)>{{ $label }}</option>@endforeach
             </select>
+            @endif
             @if ($tags)
                 <select name="tag" onchange="this.form.submit()" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm max-w-[10rem]">
                     <option value="">All tags</option>
@@ -50,7 +54,7 @@
             @endif
             <select name="segment" onchange="this.form.submit()" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
                 <option value="">Everyone</option>
-                @foreach (\App\Http\Controllers\ContactController::SEGMENTS as $key => $label)<option value="{{ $key }}" @selected(request('segment') === $key)>{{ $label }}</option>@endforeach
+                @foreach (\App\Http\Controllers\ContactController::SEGMENTS as $key => $label)@continue($key === 'follow_up' && ! $currentWorkspace->hasCrm())<option value="{{ $key }}" @selected(request('segment') === $key)>{{ $label }}</option>@endforeach
             </select>
             <x-btn variant="outline">Search</x-btn>
             @if (request()->hasAny(['q', 'stage', 'tag', 'segment', 'group']))<a href="{{ route('contacts.index') }}" class="self-center text-sm text-slate-500 hover:text-brand-700">Clear</a>@endif
@@ -58,7 +62,7 @@
 
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
             <table class="w-full text-sm">
-                <thead class="text-left text-xs uppercase tracking-wider text-slate-500 border-b"><tr><th class="p-4">Contact</th><th class="p-4">Stage</th><th class="p-4">Tags &amp; lists</th><th class="p-4">Owner</th><th class="p-4">Status</th><th class="p-4"></th></tr></thead>
+                <thead class="text-left text-xs uppercase tracking-wider text-slate-500 border-b"><tr><th class="p-4">Contact</th>@if ($currentWorkspace->hasCrm())<th class="p-4">Stage</th>@endif<th class="p-4">Tags &amp; lists</th><th class="p-4">Owner</th><th class="p-4">Status</th><th class="p-4"></th></tr></thead>
                 <tbody>
                 @forelse ($contacts as $c)
                     <tr class="border-t border-slate-100 hover:bg-slate-50">
@@ -68,10 +72,12 @@
                                 <span><span class="block font-medium group-hover:text-brand-700">{{ $c->name ?: '—' }}</span><span class="block text-xs text-slate-500 font-mono">+{{ $c->phone }}</span></span>
                             </a>
                         </td>
+                        @if ($currentWorkspace->hasCrm())
                         <td class="p-4">
                             <span class="text-xs font-semibold px-2 py-1 rounded-lg {{ $c->leadColor() }}">{{ $c->leadLabel() }}</span>
                             @if ($c->follow_up_at)<div class="text-[11px] mt-1 {{ $c->follow_up_at->isPast() ? 'text-red-600' : 'text-slate-400' }}">📅 {{ $c->follow_up_at->format('d M') }}</div>@endif
                         </td>
+                        @endif
                         <td class="p-4">
                             @foreach ($c->tags ?? [] as $t)<span class="inline-block text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 mr-1 mb-1">{{ $t }}</span>@endforeach
                             @foreach ($c->groups as $g)<span class="inline-block text-xs px-2 py-0.5 rounded-full bg-slate-100 mr-1 mb-1">{{ $g->name }}</span>@endforeach

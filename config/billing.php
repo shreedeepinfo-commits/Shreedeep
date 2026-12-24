@@ -14,35 +14,61 @@ return [
     'trial_days' => (int) env('BILLING_TRIAL_DAYS', 14),
     'trial_plan' => 'growth', // limits used during the free trial
 
-    // Discount for paying for several months at once.
+    // Card first: new sign-ups add a card, get a short trial, then the card is debited for the
+    // period they chose (1, 3, 6, 12 or 24 months) and again each time that period ends.
+    // Off until BILLING_CARD_TRIAL=true. Existing customers keep the rules they signed up with.
+    'card_trial' => [
+        'enabled' => (bool) env('BILLING_CARD_TRIAL', false),
+        'days' => (int) env('BILLING_CARD_TRIAL_DAYS', 3),
+        'messages' => (int) env('BILLING_CARD_TRIAL_MESSAGES', 50), // in total, not per day
+        'min_months' => (int) env('BILLING_CARD_MIN_MONTHS', 3), // monthly billing only: paid months before a cancellation takes effect; 0 = any time
+        // Card debits above this many rupees (with GST) need the customer's approval at the bank every time (RBI rule),
+        // so larger plans are paid at once instead, with a refund window in place of the free trial.
+        'auto_debit_max' => 15000,
+        'refund_days' => 3,
+        'grace_days' => 4, // access stays while Razorpay retries a failed debit (once a day for 3 days)
+    ],
+
+    // Paying for several months at once. Our own customers pay each plan's 'rates' below;
+    // the discount here applies to reseller prices and costs.
     'cycles' => [
         'monthly' => ['label' => 'Monthly', 'months' => 1, 'discount' => 0],
         'quarterly' => ['label' => 'Quarterly', 'months' => 3, 'discount' => 10],
+        'halfyearly' => ['label' => 'Half-yearly', 'months' => 6, 'discount' => 15],
         'yearly' => ['label' => 'Yearly', 'months' => 12, 'discount' => 20],
+        'biennial' => ['label' => '2 years', 'months' => 24, 'discount' => 36], // 20% below yearly
     ],
 
     'plans' => [
         'starter' => [
-            'name' => 'Starter', 'price' => (int) env('PLAN_STARTER_PRICE', 999),
+            'name' => 'Basic', 'price' => (int) env('PLAN_STARTER_PRICE', 999),
+            'rates' => ['quarterly' => 949, 'halfyearly' => 899, 'yearly' => 799, 'biennial' => 639], // rupees per month when paid together
             'tagline' => 'For small shops getting started',
             'limits' => ['numbers' => 1, 'members' => 2, 'contacts' => 5000, 'flows' => 3],
             'features' => ['Bulk campaigns', 'Live chat', 'Templates', 'Basic automations'],
         ],
         'growth' => [
-            'name' => 'Growth', 'price' => (int) env('PLAN_GROWTH_PRICE', 2499), 'popular' => true,
+            'name' => 'Growth', 'price' => (int) env('PLAN_GROWTH_PRICE', 1499), 'popular' => true,
+            'rates' => ['quarterly' => 1424, 'halfyearly' => 1349, 'yearly' => 1199, 'biennial' => 959],
             'tagline' => 'For growing teams',
             'limits' => ['numbers' => 2, 'members' => 5, 'contacts' => 25000, 'flows' => 15],
-            'features' => ['Everything in Starter', 'Chatbot builder', 'Drip & date automations', 'CRM pipeline'],
+            'features' => ['Everything in Basic', 'Chatbot builder', 'Drip & date automations'],
         ],
         'pro' => [
-            'name' => 'Pro', 'price' => (int) env('PLAN_PRO_PRICE', 4999),
+            'name' => 'Pro', 'price' => (int) env('PLAN_PRO_PRICE', 1999),
+            'rates' => ['quarterly' => 1899, 'halfyearly' => 1799, 'yearly' => 1499, 'biennial' => 1199],
+            'crm' => true,
             'tagline' => 'For agencies and large teams',
             'limits' => ['numbers' => 5, 'members' => 15, 'contacts' => null, 'flows' => null],
-            'features' => ['Everything in Growth', 'Unlimited contacts', 'Unlimited chatbots', 'Priority support'],
+            'features' => ['Everything in Growth', 'CRM: pipeline & follow-ups', 'Unlimited contacts', 'Unlimited chatbots', 'Priority support'],
         ],
     ],
 
     'limit_labels' => ['numbers' => 'WhatsApp numbers', 'members' => 'Team members', 'contacts' => 'Contacts', 'flows' => 'Chatbot flows'],
+
+    // false: the owner makes invoices by hand, outside the panel. true: every payment creates a GST invoice here
+    // (fill the BILLING_SELLER_* values first).
+    'auto_invoice' => (bool) env('BILLING_AUTO_INVOICE', false),
 
     // GST invoice details of the panel owner (seller).
     'gst_rate' => 18,

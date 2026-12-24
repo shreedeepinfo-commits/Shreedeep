@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\Workspace;
+use App\Services\Billing\CardBilling;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,8 @@ class AdminController extends Controller
     public const STATUSES = [
         'active' => ['Paid', 'bg-emerald-50 text-emerald-700'],
         'trial' => ['Trial', 'bg-sky-50 text-sky-700'],
+        'pending' => ['Payment pending', 'bg-orange-50 text-orange-700'],
+        'no_card' => ['Card or UPI not added', 'bg-slate-100 text-slate-600'],
         'expired' => ['Expired', 'bg-amber-50 text-amber-700'],
         'suspended' => ['Suspended', 'bg-red-50 text-red-700'],
     ];
@@ -102,6 +105,39 @@ class AdminController extends Controller
         }
 
         return back()->with('status', $msg);
+    }
+
+    /** Create a direct customer who paid outside the panel: ready login, plan live at once, no trial and no card. */
+    public function storeCustomer(Request $request)
+    {
+        $data = $request->validate([
+            'company' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'regex:/^\+?\d{10,15}$/'],
+            'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
+            'months' => ['required', 'integer', 'min:1', 'max:36'],
+        ]);
+        $password = \Illuminate\Support\Str::password(12, symbols: false);
+        $workspace = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $password) {
+            $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'password' => $password]);
+            $workspace = $user->createWorkspace($data['company']);
+            if (CardBilling::enabled()) { // same plan rules as a customer who signs up, such as CRM only in Pro
+                CardBilling::requireCard($workspace);
+            }
+            $months = (int) $data['months'];
+            $workspace->forceFill([
+                'billing_phone' => $data['phone'] ?? null, 'billing_email' => $data['email'], 'trial_ends_at' => null, 'plan' => $data['plan'],
+                'plan_cycle' => collect(config('billing.cycles'))->search(fn ($c) => $c['months'] === $months) ?: 'monthly',
+                'plan_ends_at' => now()->addMonthsNoOverflow($months),
+            ])->save();
+
+            return $workspace;
+        });
+
+        return redirect()->route('admin.customers.show', $workspace)
+            ->with('credentials', ['name' => $workspace->name, 'email' => $data['email'], 'password' => $password, 'url' => url('/login')])
+            ->with('status', $workspace->name.' is live on the '.config("billing.plans.{$data['plan']}.name").' plan until '.$workspace->plan_ends_at->format('d M Y').'.');
     }
 
     public function suspend(Workspace $workspace)
