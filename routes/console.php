@@ -10,4 +10,6 @@ Schedule::command('horizon:snapshot')->everyFiveMinutes();
 Schedule::command('automations:run')->everyMinute()->withoutOverlapping();
 Schedule::command('subscriptions:sync --waiting')->everyMinute()->withoutOverlapping();
 Schedule::command('subscriptions:sync')->hourly()->withoutOverlapping();
+Schedule::command('payments:sync')->everyMinute()->withoutOverlapping();
+Schedule::command('payments:sync --hours=72')->hourlyAt(23)->withoutOverlapping();
 Schedule::command('resellers:renew')->hourly()->withoutOverlapping();

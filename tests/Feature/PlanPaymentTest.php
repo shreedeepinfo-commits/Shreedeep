@@ -18,6 +18,9 @@ class PlanPaymentTest extends TestCase
 
     private Workspace $ws;
 
+    /** What Razorpay says about the order. */
+    private array $attempts = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -25,7 +28,7 @@ class PlanPaymentTest extends TestCase
             'billing.card_trial.enabled' => false, 'billing.auto_invoice' => false, 'billing.test_payments' => false,
             'billing.razorpay' => ['key_id' => 'rzp_test_x', 'key_secret' => 'rzsecret', 'webhook_secret' => 'whsecret'],
         ]);
-        Http::fake(['api.razorpay.com/*' => Http::response(['id' => 'order_1'])]);
+        Http::fake(fn ($r) => str_ends_with($r->url(), '/orders/order_1/payments') ? Http::response(['items' => $this->attempts]) : Http::response(['id' => 'order_1']));
         $this->post('/register', ['name' => 'Asha', 'company' => 'Homes', 'email' => 'asha@example.com', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1'])
             ->assertRedirect('/subscription');
         $this->ws = Workspace::firstOrFail();
@@ -70,6 +73,21 @@ class PlanPaymentTest extends TestCase
         $this->assertEqualsWithDelta(now()->addYears(2)->timestamp, $ws->plan_ends_at->timestamp, 60);
         auth()->user()->unsetRelations();
         $this->get('/subscription')->assertOk()->assertSee('Renew Premium');
+    }
+
+    public function test_plan_starts_even_if_the_browser_was_closed_and_no_webhook_came(): void
+    {
+        $this->post('/subscription/checkout', ['plan' => 'pro', 'cycle' => 'yearly', 'gateway' => 'razorpay'])->assertOk();
+        foreach ([[], [['id' => 'pay_1', 'status' => 'failed', 'amount' => 1770000]], [['id' => 'pay_2', 'status' => 'captured', 'amount' => 100]]] as $this->attempts) {
+            $this->artisan('payments:sync')->assertSuccessful();
+            $this->assertFalse($this->ws->fresh()->hasActivePlan());
+        }
+        $this->attempts = [['id' => 'pay_1', 'status' => 'failed', 'amount' => 1770000], ['id' => 'pay_3', 'status' => 'captured', 'amount' => 1770000]];
+        $this->artisan('payments:sync')->assertSuccessful();
+        $ends = $this->ws->fresh()->plan_ends_at;
+        $this->artisan('payments:sync')->assertSuccessful(); // not added twice
+        $this->assertSame(['pro', 'pay_3'], [$this->ws->fresh()->plan, Payment::firstOrFail()->gateway_payment_id]);
+        $this->assertEquals($ends, $this->ws->fresh()->plan_ends_at);
     }
 
     public function test_resellers_keep_their_plans(): void

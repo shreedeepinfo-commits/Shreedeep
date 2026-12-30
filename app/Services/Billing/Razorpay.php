@@ -33,6 +33,18 @@ class Razorpay
         return $res->json('id');
     }
 
+    /** Start the plan if Razorpay has the full money for this order. */
+    public function sync(Payment $payment): void
+    {
+        $paise = (int) round($payment->total * 100);
+        $paid = Http::withBasicAuth(config('billing.razorpay.key_id'), config('billing.razorpay.key_secret'))->acceptJson()->timeout(8)
+            ->get('https://api.razorpay.com/v1/orders/'.$payment->meta['razorpay_order_id'].'/payments')->throw()
+            ->collect('items')->first(fn ($p) => $p['status'] === 'captured' && (int) $p['amount'] === $paise);
+        if ($paid) {
+            Billing::markPaid($payment, $paid['id']);
+        }
+    }
+
     /** Send the whole payment back. Safe to repeat: Razorpay never refunds more than was paid. */
     public function refund(Payment $payment): void
     {
