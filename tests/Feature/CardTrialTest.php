@@ -234,7 +234,7 @@ class CardTrialTest extends TestCase
         $ws = $this->ws->fresh();
         $this->assertSame('trial', $ws->status());
         $this->assertSame(3, $ws->daysLeft());
-        $this->assertSame(15, $ws->limit('members'));
+        $this->assertSame(5, $ws->limit('members'));
         $this->assertSame(0, Payment::count());
         $this->get('/subscription')->assertOk()->assertSee('0 / 50 sent')->assertSee('Cancel trial');
         $this->get('/dashboard')->assertOk()->assertSee('will be debited');

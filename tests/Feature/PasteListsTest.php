@@ -55,6 +55,7 @@ class PasteListsTest extends TestCase
 
     public function test_paste_twenty_thousand_numbers(): void
     {
+        config(['billing.plans.growth.limits.contacts' => 25000]);
         $numbers = implode("\n", array_map(fn ($i) => (string) (9000000000 + $i), range(1, 20000)));
         $start = microtime(true);
 

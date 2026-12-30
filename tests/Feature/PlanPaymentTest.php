@@ -47,6 +47,16 @@ class PlanPaymentTest extends TestCase
             ->assertDontSee('Basic')->assertDontSee('free trial')->assertDontSee('Add your card');
     }
 
+    public function test_plan_limits(): void
+    {
+        $this->assertSame([
+            'growth' => ['numbers' => 1, 'members' => 2, 'contacts' => 5000, 'flows' => 15],
+            'pro' => ['numbers' => 1, 'members' => 5, 'contacts' => 25000, 'flows' => null],
+            'premium' => ['numbers' => 2, 'members' => 10, 'contacts' => null, 'flows' => null],
+        ], array_map(fn ($p) => $p['limits'], Billing::plans()));
+        $this->get('/subscription')->assertSee('1 WhatsApp number')->assertSee('2 WhatsApp numbers')->assertSee('25,000 contacts');
+    }
+
     public function test_nothing_can_be_sent_before_the_first_payment_and_there_is_no_trial(): void
     {
         $this->assertFalse($this->ws->onTrial());
@@ -69,7 +79,7 @@ class PlanPaymentTest extends TestCase
             'razorpay_payment_id' => 'pay_1', 'razorpay_order_id' => 'order_1', 'razorpay_signature' => hash_hmac('sha256', 'order_1|pay_1', 'rzsecret'),
         ])->assertRedirect('/subscription');
         $ws = $this->ws->fresh();
-        $this->assertSame(['premium', 10, true], [$ws->plan, $ws->limit('numbers'), $ws->hasCrm()]);
+        $this->assertSame(['premium', 2, true], [$ws->plan, $ws->limit('numbers'), $ws->hasCrm()]);
         $this->assertEqualsWithDelta(now()->addYears(2)->timestamp, $ws->plan_ends_at->timestamp, 60);
         auth()->user()->unsetRelations();
         $this->get('/subscription')->assertOk()->assertSee('Renew Premium');

@@ -40,7 +40,7 @@ class SubscriptionTest extends TestCase
     {
         $this->assertTrue($this->ws->onTrial());
         $this->assertSame('Free trial', $this->ws->planName());
-        $this->assertSame(5, $this->ws->limit('members'));
+        $this->assertSame(2, $this->ws->limit('members'));
         $this->get('/subscription')->assertOk()->assertSee('Free trial')->assertSee('Growth')->assertSee('₹2,499');
     }
 

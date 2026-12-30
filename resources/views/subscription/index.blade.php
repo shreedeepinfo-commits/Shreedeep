@@ -85,7 +85,7 @@
             @endforeach
             <ul class="mt-5 space-y-2 text-sm flex-1">
                 @foreach ($p['limits'] as $lk => $lv)
-                    <li class="flex gap-2"><x-icon name="check" class="w-4 h-4 text-brand-600 mt-0.5" />{{ $lv === null ? 'Unlimited' : Num::indian($lv) }} {{ strtolower(config("billing.limit_labels.$lk")) }}</li>
+                    <li class="flex gap-2"><x-icon name="check" class="w-4 h-4 text-brand-600 mt-0.5" />{{ $lv === null ? 'Unlimited' : Num::indian($lv) }} {{ Str::plural(["numbers" => "WhatsApp number", "members" => "team member", "contacts" => "contact", "flows" => "chatbot flow"][$lk], $lv ?? 2) }}</li>
                 @endforeach
                 @foreach ($p['features'] as $f)
                     <li class="flex gap-2"><x-icon name="check" class="w-4 h-4 text-emerald-600 mt-0.5" />{{ $f }}</li>
