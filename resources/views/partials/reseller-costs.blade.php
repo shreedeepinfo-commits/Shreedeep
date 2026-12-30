@@ -1,6 +1,6 @@
 {{-- Monthly plan cost inputs. $values: plan => rupees, $min: plan => minimum (optional) --}}
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-    @foreach (config('billing.plans') as $key => $p)
+    @foreach (\App\Services\Billing\Billing::resellerPlans() as $key => $p)
         <div>
             <label class="block text-xs font-semibold text-slate-500 mb-1">{{ $p['name'] }} cost / month (₹)</label>
             <input type="number" step="1" name="costs[{{ $key }}]" value="{{ old("costs.$key", $values[$key] ?? '') }}" min="{{ $min[$key] ?? 0 }}" required

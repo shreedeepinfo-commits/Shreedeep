@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Billing\Billing;
+use App\Services\Billing\CardBilling;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -96,10 +97,16 @@ class Workspace extends Model
                 ->copy()->addDays((int) config('billing.card_trial.grace_days'))->isFuture();
     }
 
-    /** Signed up under the card rules and has not started the trial yet. */
+    /** Signed up and has not paid for a plan yet (or, with the card trial on, not added a card). */
     public function needsFirstCard(): bool
     {
         return $this->requires_card && ! $this->plan_ends_at && ! $this->trial_ends_at;
+    }
+
+    /** What a new customer has to do before anything can be sent. */
+    public static function firstStep(): string
+    {
+        return CardBilling::enabled() ? 'Add your card or UPI to start your free trial.' : 'Choose a plan and pay to start using the panel.';
     }
 
     /** The trial message limit ends for good with the first paid month. */

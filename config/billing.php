@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Rental plans. Prices are in rupees per month, before GST.
+ * Rental plans. All prices are in rupees, before GST.
  * Customers pay Meta directly for WhatsApp conversations; these plans are only for the panel.
  * A limit of null means unlimited.
  */
@@ -14,7 +14,8 @@ return [
     'trial_days' => (int) env('BILLING_TRIAL_DAYS', 14),
     'trial_plan' => 'growth', // limits used during the free trial
 
-    // Card first: new sign-ups add a card, get a short trial, then the card is debited for the
+    // Off (default): new sign-ups choose a plan and pay for it at once, there is no free trial.
+    // On, card first: new sign-ups add a card, get a short trial, then the card is debited for the
     // period they chose (1, 3, 6, 12 or 24 months) and again each time that period ends.
     // Off until BILLING_CARD_TRIAL=true. Existing customers keep the rules they signed up with.
     'card_trial' => [
@@ -29,18 +30,21 @@ return [
         'grace_days' => 4, // access stays while Razorpay retries a failed debit (once a day for 3 days)
     ],
 
-    // Paying for several months at once. Our own customers pay each plan's 'rates' below;
-    // the discount here applies to reseller prices and costs.
+    // Paying for several months at once. Our own customers pay each plan's 'totals' (or monthly 'rates') below;
+    // the discount here applies to reseller prices and costs. 'offered' => false: only resellers and existing plans use it.
     'cycles' => [
-        'monthly' => ['label' => 'Monthly', 'months' => 1, 'discount' => 0],
-        'quarterly' => ['label' => 'Quarterly', 'months' => 3, 'discount' => 10],
-        'halfyearly' => ['label' => 'Half-yearly', 'months' => 6, 'discount' => 15],
-        'yearly' => ['label' => 'Yearly', 'months' => 12, 'discount' => 20],
+        'monthly' => ['label' => 'Monthly', 'months' => 1, 'discount' => 0, 'offered' => false],
+        'quarterly' => ['label' => 'Quarterly', 'months' => 3, 'discount' => 10, 'offered' => false],
+        'halfyearly' => ['label' => '6 months', 'months' => 6, 'discount' => 15],
+        'yearly' => ['label' => '1 year', 'months' => 12, 'discount' => 20],
         'biennial' => ['label' => '2 years', 'months' => 24, 'discount' => 36], // 20% below yearly
     ],
 
+    // price: rupees per month, the list price for resellers. totals: what our own customers pay for the whole period.
+    // offered => false: closed for our own new customers. resellers => false: not sold through resellers.
     'plans' => [
         'starter' => [
+            'offered' => false,
             'name' => 'Basic', 'price' => (int) env('PLAN_STARTER_PRICE', 999),
             'rates' => ['quarterly' => 949, 'halfyearly' => 899, 'yearly' => 799, 'biennial' => 639], // rupees per month when paid together
             'tagline' => 'For small shops getting started',
@@ -49,18 +53,28 @@ return [
         ],
         'growth' => [
             'name' => 'Growth', 'price' => (int) env('PLAN_GROWTH_PRICE', 1499), 'popular' => true,
-            'rates' => ['quarterly' => 1424, 'halfyearly' => 1349, 'yearly' => 1199, 'biennial' => 959],
+            'rates' => ['quarterly' => 1424],
+            'totals' => ['halfyearly' => 7500, 'yearly' => 12000, 'biennial' => 20000],
             'tagline' => 'For growing teams',
             'limits' => ['numbers' => 2, 'members' => 5, 'contacts' => 25000, 'flows' => 15],
-            'features' => ['Everything in Basic', 'Chatbot builder', 'Drip & date automations'],
+            'features' => ['Bulk campaigns', 'Live chat', 'Templates', 'Chatbot builder', 'Automations: replies, drip & dates'],
         ],
         'pro' => [
             'name' => 'Pro', 'price' => (int) env('PLAN_PRO_PRICE', 1999),
-            'rates' => ['quarterly' => 1899, 'halfyearly' => 1799, 'yearly' => 1499, 'biennial' => 1199],
+            'rates' => ['quarterly' => 1899],
+            'totals' => ['halfyearly' => 9000, 'yearly' => 15000, 'biennial' => 25000],
             'crm' => true,
             'tagline' => 'For agencies and large teams',
             'limits' => ['numbers' => 5, 'members' => 15, 'contacts' => null, 'flows' => null],
             'features' => ['Everything in Growth', 'CRM: pipeline & follow-ups', 'Unlimited contacts', 'Unlimited chatbots', 'Priority support'],
+        ],
+        'premium' => [
+            'name' => 'Premium', 'price' => 2499, 'resellers' => false,
+            'totals' => ['halfyearly' => 12000, 'yearly' => 18000, 'biennial' => 30000],
+            'crm' => true,
+            'tagline' => 'For businesses with many numbers',
+            'limits' => ['numbers' => 10, 'members' => 30, 'contacts' => null, 'flows' => null],
+            'features' => ['Everything in Pro', 'Twice the WhatsApp numbers', 'Twice the team members'],
         ],
     ],
 

@@ -28,7 +28,7 @@ class EnsureActiveSubscription
         }
 
         $message = $workspace->needsFirstCard()
-            ? 'Add your card or UPI to start your free trial.'
+            ? $workspace::firstStep()
             : 'Your '.($workspace->plan_ends_at ? 'plan' : 'free trial').' has ended. Renew to keep sending messages.';
         if ($request->expectsJson()) {
             return response()->json(['message' => $message], 402);

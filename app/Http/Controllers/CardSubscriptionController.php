@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CardSubscription;
+use App\Services\Billing\Billing;
 use App\Services\Billing\CardBilling;
 use App\Services\Billing\RazorpaySubscriptions;
 use App\Support\CurrentWorkspace;
@@ -19,9 +20,9 @@ class CardSubscriptionController extends Controller
     public function start(Request $request)
     {
         $workspace = $this->current->get();
-        abort_unless($workspace->requires_card && ! $workspace->reseller_id, 404);
+        abort_unless(CardBilling::enabled() && $workspace->requires_card && ! $workspace->reseller_id, 404);
         $data = $request->validate([
-            'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
+            'plan' => ['required', Rule::in(array_keys(Billing::plans()))],
             'cycle' => ['required', Rule::in(array_keys(config('billing.cycles')))],
             'billing_state' => [config('billing.auto_invoice') && ! $workspace->billing_state ? 'required' : 'nullable', Rule::in(config('billing.states'))],
             'agree' => ['accepted'],

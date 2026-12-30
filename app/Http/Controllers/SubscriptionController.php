@@ -24,8 +24,8 @@ class SubscriptionController extends Controller
 
         return view('subscription.index', [
             'workspace' => $workspace,
-            'plans' => config('billing.plans'),
-            'cycles' => config('billing.cycles'),
+            'plans' => $workspace->reseller_id ? Billing::resellerPlans() : Billing::plans(),
+            'cycles' => $workspace->reseller_id ? config('billing.cycles') : Billing::cycles(),
             'usage' => collect(config('billing.limit_labels'))->map(fn ($label, $key) => [
                 'label' => $label, 'used' => $workspace->usage($key), 'limit' => $workspace->limit($key),
             ]),
@@ -66,23 +66,23 @@ class SubscriptionController extends Controller
 
     public function checkout(Request $request)
     {
-        $data = $request->validate([
-            'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
-            'cycle' => ['required', Rule::in(array_keys(config('billing.cycles')))],
-            'gateway' => ['required', Rule::in(self::gateways())],
-        ], ['gateway.in' => 'Online payment is not set up yet. Please contact support.', 'gateway.required' => 'Online payment is not set up yet. Please contact support.']);
         $workspace = $this->current->get();
         if ($workspace->reseller_id) {
             return back()->withErrors(['plan' => 'Your plan is managed by '.$workspace->reseller->name.'. Please contact them to renew.']);
         }
-        if ($workspace->requires_card && CardBilling::autoDebit($data['plan'], $data['cycle'])) {
+        $data = $request->validate([
+            'plan' => ['required', Rule::in(array_keys(Billing::plans()))],
+            'cycle' => ['required', Rule::in(array_keys(Billing::cycles()))],
+            'gateway' => ['required', Rule::in(self::gateways())],
+        ], ['gateway.in' => 'Online payment is not set up yet. Please contact support.', 'gateway.required' => 'Online payment is not set up yet. Please contact support.']);
+        if (CardBilling::enabled() && $workspace->requires_card && CardBilling::autoDebit($data['plan'], $data['cycle'])) {
             return back()->withErrors(['plan' => 'This account pays by auto-debit. Choose a plan below.']);
         }
         if (config('billing.auto_invoice') && ! $workspace->billing_state) {
             return back()->withErrors(['billing_state' => 'Please fill your billing details first (needed for the GST invoice).']);
         }
         $payment = Billing::newOrder($workspace, $request->user(), $data['plan'], $data['cycle'], $data['gateway']);
-        if ($workspace->requires_card && CardBilling::trialAvailable($workspace)) {
+        if (CardBilling::enabled() && $workspace->requires_card && CardBilling::trialAvailable($workspace)) {
             $payment->update(['meta' => ($payment->meta ?? []) + ['refund_days' => (int) config('billing.card_trial.refund_days')]]);
         }
 

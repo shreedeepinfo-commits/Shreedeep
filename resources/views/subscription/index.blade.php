@@ -7,6 +7,8 @@
     $label = 'block text-sm font-medium text-slate-700 mb-1.5';
     $active = $workspace->hasActivePlan();
     $end = $workspace->accessEndsAt();
+    $period = fn (int $months) => ($months === 1 || $months === 12 ? '1 ' : '').\App\Models\CardSubscription::period($months);
+    $money = fn (float $v) => number_format($v, fmod($v, 1) == 0 ? 0 : 2);
     $gatewayNames = ['razorpay' => 'Razorpay', 'cashfree' => 'Cashfree', 'test' => 'Test payment (local only)'];
 @endphp
 
@@ -21,7 +23,7 @@
             <div class="text-3xl font-bold mt-1">{{ $workspace->planName() }}</div>
             <div class="text-sm text-brand-100 mt-2">
                 @if ($workspace->needsFirstCard())
-                    Add your card or UPI below to start your free trial.
+                    {{ $workspace::firstStep() }}
                 @elseif ($workspace->inBillingGrace() && $end?->isPast())
                     Payment is being processed. Your panel still works.
                 @elseif ($workspace->isExpired())
@@ -45,7 +47,7 @@
     </div>
 </section>
 
-@if ($workspace->requires_card && ! $reseller)
+@if (! $reseller && $workspace->requires_card && (\App\Services\Billing\CardBilling::enabled() || $workspace->cardSubscription()?->isLive()))
     @include('subscription._card_plans')
 @else
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -76,11 +78,9 @@
             @foreach ($cycles as $ck => $c)
                 @php $price = $reseller ? round($reseller->price($key) * $c['months'] * (100 - $c['discount']) / 100, 2) : Billing::price($key, $ck); @endphp
                 <div class="price mt-4" data-cycle="{{ $ck }}">
-                    <div class="text-3xl font-bold text-slate-900">₹{{ Num::indian($price / $c['months']) }}<span class="text-sm font-normal text-slate-500">/month</span></div>
-                    <div class="text-xs text-slate-500 mt-1">
-                        ₹{{ Num::indian($price) }} {{ $c['months'] > 1 ? 'billed every '.$c['months'].' months' : 'billed monthly' }} + {{ config('billing.gst_rate') }}% GST
-                        = <b>₹{{ number_format($price + Billing::gst($price), 2) }}</b>
-                    </div>
+                    <div class="text-3xl font-bold text-slate-900">₹{{ Num::indian($price) }}<span class="text-sm font-normal text-slate-500"> for {{ $period($c['months']) }}</span></div>
+                    <div class="text-sm text-slate-600 mt-1">+ {{ config('billing.gst_rate') }}% GST = <b>₹{{ $money($price + Billing::gst($price)) }}</b></div>
+                    @if ($c['months'] > 1)<div class="text-xs text-slate-500 mt-1">₹{{ Num::indian(round($price / $c['months'])) }} a month before GST</div>@endif
                 </div>
             @endforeach
             <ul class="mt-5 space-y-2 text-sm flex-1">
@@ -101,7 +101,7 @@
             <form method="POST" action="{{ route('subscription.checkout') }}" class="mt-6 space-y-2">
                 @csrf
                 <input type="hidden" name="plan" value="{{ $key }}">
-                <input type="hidden" name="cycle" class="cycle-input" value="monthly">
+                <input type="hidden" name="cycle" class="cycle-input" value="{{ array_key_first($cycles) }}">
                 @if (count($gateways) > 1)
                     <select name="gateway" class="{{ $input }}">
                         @foreach ($gateways as $g)<option value="{{ $g }}">Pay with {{ $gatewayNames[$g] }}</option>@endforeach
@@ -110,7 +110,7 @@
                     <input type="hidden" name="gateway" value="{{ $gateways[0] }}">
                 @endif
                 <button @disabled(! $gateways) class="w-full rounded-xl px-4 py-2.5 text-sm font-semibold transition {{ ! empty($p['popular']) ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-sm shadow-brand-600/30' : 'bg-white border border-slate-300 hover:border-brand-400 hover:text-brand-700 text-slate-700' }} disabled:opacity-50">
-                    {{ $current ? 'Renew '.$p['name'] : ($active ? 'Switch to '.$p['name'] : 'Choose '.$p['name']) }}
+                    {{ $current ? 'Renew '.$p['name'] : ($active ? 'Switch to '.$p['name'] : 'Pay and start '.$p['name']) }}
                 </button>
                 @if (! $gateways)<p class="text-xs text-slate-500 text-center">Online payment is being set up. Contact support to activate.</p>@endif
             </form>

@@ -37,7 +37,7 @@
     <div class="space-y-6">
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
             <div class="font-semibold">Prices your customers see (per month)</div>
-            @foreach (config('billing.plans') as $key => $p)
+            @foreach (\App\Services\Billing\Billing::resellerPlans() as $key => $p)
                 <div class="grid grid-cols-3 gap-3 items-center">
                     <div class="font-medium">{{ $p['name'] }}</div>
                     <div class="text-xs text-slate-500">Your cost ₹{{ Num::indian($me->cost($key)) }}</div>

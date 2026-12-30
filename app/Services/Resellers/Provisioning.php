@@ -17,7 +17,7 @@ class Provisioning
     public static function costRules(?Reseller $parent): array
     {
         $rules = ['costs' => ['required', 'array']];
-        foreach (config('billing.plans') as $key => $plan) {
+        foreach (\App\Services\Billing\Billing::resellerPlans() as $key => $plan) {
             $min = $parent ? $parent->minChildCost($key) : 0;
             $rules["costs.$key"] = ['required', 'numeric', 'min:'.$min, 'max:1000000'];
         }
@@ -28,7 +28,7 @@ class Provisioning
     public static function costMessages(?Reseller $parent): array
     {
         $m = [];
-        foreach (config('billing.plans') as $key => $plan) {
+        foreach (\App\Services\Billing\Billing::resellerPlans() as $key => $plan) {
             $m["costs.$key.min"] = "{$plan['name']} cost cannot be below your own cost (₹".($parent?->minChildCost($key) ?? 0).').';
         }
 

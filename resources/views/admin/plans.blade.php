@@ -26,11 +26,11 @@
     @endforeach
 </div>
 <div class="rounded-2xl bg-brand-50 border border-brand-100 p-5 text-sm text-brand-900">
-    @if (\App\Services\Billing\CardBilling::enabled())
-        Free trial: <b>{{ config('billing.card_trial.days') }} days</b> and {{ config('billing.card_trial.messages') }} messages, after the customer adds a card or UPI.
+    @if (! \App\Services\Billing\CardBilling::enabled())
+        No free trial: new customers pay for the plan they choose, by card, UPI or net banking.
     @else
-        Free trial: <b>{{ config('billing.trial_days') }} days</b> with {{ config('billing.plans.'.config('billing.trial_plan').'.name') }} limits.
+        Free trial: <b>{{ config('billing.card_trial.days') }} days</b> and {{ config('billing.card_trial.messages') }} messages, after the customer adds a card or UPI.
     @endif
-    Monthly prices can be changed in <code>.env</code> (<code>PLAN_STARTER_PRICE</code>, <code>PLAN_GROWTH_PRICE</code>, <code>PLAN_PRO_PRICE</code>); longer-term rates, limits and features live in <code>config/billing.php</code>.
+    Prices, limits and features live in <code>config/billing.php</code>.
 </div>
 @endsection

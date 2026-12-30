@@ -13,15 +13,37 @@ use Illuminate\Support\Str;
 /** Plan prices, GST, turning a paid order into plan time, and GST invoices. */
 class Billing
 {
+    /** Plans our own customers can buy now. */
+    public static function plans(): array
+    {
+        return array_filter(config('billing.plans'), fn ($p) => $p['offered'] ?? true);
+    }
+
+    /** Billing cycles our own customers can choose now. */
+    public static function cycles(): array
+    {
+        return array_filter(config('billing.cycles'), fn ($c) => $c['offered'] ?? true);
+    }
+
+    /** Plans that resellers sell. */
+    public static function resellerPlans(): array
+    {
+        return array_filter(config('billing.plans'), fn ($p) => $p['resellers'] ?? true);
+    }
+
     /** Price before GST for a plan and billing cycle, in rupees. */
     public static function price(string $plan, string $cycle): float
     {
-        return round(self::perMonth($plan, $cycle) * config("billing.cycles.{$cycle}.months"), 2);
+        return (float) (config("billing.plans.{$plan}.totals.{$cycle}")
+            ?? round(self::perMonth($plan, $cycle) * config("billing.cycles.{$cycle}.months"), 2));
     }
 
     /** What one month costs in a billing cycle: longer cycles are cheaper. */
     public static function perMonth(string $plan, string $cycle): float
     {
+        if ($total = config("billing.plans.{$plan}.totals.{$cycle}")) {
+            return $total / config("billing.cycles.{$cycle}.months");
+        }
         $monthly = (int) config("billing.plans.{$plan}.price");
 
         return (float) (config("billing.plans.{$plan}.rates.{$cycle}")

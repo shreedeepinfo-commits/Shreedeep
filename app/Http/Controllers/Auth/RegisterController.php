@@ -36,7 +36,7 @@ class RegisterController extends Controller
             $workspace = $user->createWorkspace($data['company']);
             if ($reseller = app(Branding::class)->reseller()) { // signed up on a reseller's white-label domain
                 $workspace->forceFill(['reseller_id' => $reseller->id, 'trial_ends_at' => now()->addDays($reseller->trial_days)])->save();
-            } elseif (CardBilling::enabled()) {
+            } else {
                 CardBilling::requireCard($workspace);
             }
 

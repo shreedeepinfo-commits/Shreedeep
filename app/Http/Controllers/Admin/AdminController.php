@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\Workspace;
+use App\Services\Billing\Billing;
 use App\Services\Billing\CardBilling;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,7 +23,7 @@ class AdminController extends Controller
         'active' => ['Paid', 'bg-emerald-50 text-emerald-700'],
         'trial' => ['Trial', 'bg-sky-50 text-sky-700'],
         'pending' => ['Payment pending', 'bg-orange-50 text-orange-700'],
-        'no_card' => ['Card or UPI not added', 'bg-slate-100 text-slate-600'],
+        'no_card' => ['Not paid yet', 'bg-slate-100 text-slate-600'],
         'expired' => ['Expired', 'bg-amber-50 text-amber-700'],
         'suspended' => ['Suspended', 'bg-red-50 text-red-700'],
     ];
@@ -115,16 +116,14 @@ class AdminController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'regex:/^\+?\d{10,15}$/'],
-            'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
+            'plan' => ['required', Rule::in(array_keys(Billing::plans()))],
             'months' => ['required', 'integer', 'min:1', 'max:36'],
         ]);
         $password = \Illuminate\Support\Str::password(12, symbols: false);
         $workspace = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $password) {
             $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'password' => $password]);
             $workspace = $user->createWorkspace($data['company']);
-            if (CardBilling::enabled()) { // same plan rules as a customer who signs up, such as CRM only in Pro
-                CardBilling::requireCard($workspace);
-            }
+            CardBilling::requireCard($workspace); // same plan rules as a customer who signs up, such as CRM from Pro up
             $months = (int) $data['months'];
             $workspace->forceFill([
                 'billing_phone' => $data['phone'] ?? null, 'billing_email' => $data['email'], 'trial_ends_at' => null, 'plan' => $data['plan'],
@@ -204,8 +203,8 @@ class AdminController extends Controller
         $workspaces = Workspace::all();
 
         return view('admin.plans', [
-            'plans' => config('billing.plans'),
-            'cycles' => config('billing.cycles'),
+            'plans' => Billing::plans(),
+            'cycles' => Billing::cycles(),
             'customers' => $workspaces->filter->hasActivePlan()->countBy('plan'),
         ]);
     }

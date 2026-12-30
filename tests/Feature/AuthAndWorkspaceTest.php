@@ -23,7 +23,7 @@ class AuthAndWorkspaceTest extends TestCase
             'email' => 'owner@example.com',
             'password' => 'secret-password-123',
             'password_confirmation' => 'secret-password-123',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('subscription.index'));
 
         $user = User::where('email', 'owner@example.com')->firstOrFail();
         $this->assertAuthenticatedAs($user);

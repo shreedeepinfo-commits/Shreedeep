@@ -14,10 +14,10 @@
         <input name="phone" value="{{ old('phone') }}" maxlength="16" placeholder="Phone (optional)" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
         <select name="plan" required aria-label="Plan" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
             <option value="">Choose the plan they paid for</option>
-            @foreach (config('billing.plans') as $k => $p)<option value="{{ $k }}" @selected(old('plan') === $k)>{{ $p['name'] }}</option>@endforeach
+            @foreach (\App\Services\Billing\Billing::plans() as $k => $p)<option value="{{ $k }}" @selected(old('plan') === $k)>{{ $p['name'] }}</option>@endforeach
         </select>
         <select name="months" required aria-label="Paid for" class="border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
-            @foreach (config('billing.cycles') as $c)<option value="{{ $c['months'] }}" @selected((int) old('months', 1) === $c['months'])>Paid for {{ $c['months'] }} month{{ $c['months'] > 1 ? 's' : '' }}</option>@endforeach
+            @foreach (\App\Services\Billing\Billing::cycles() as $c)<option value="{{ $c['months'] }}" @selected((int) old('months', 12) === $c['months'])>Paid for {{ $c['months'] }} month{{ $c['months'] > 1 ? 's' : '' }}</option>@endforeach
         </select>
         <div class="md:col-span-3 flex items-center gap-3"><x-btn icon="user-plus">Create user</x-btn><span class="text-xs text-slate-500">For clients who paid you directly. The plan is live at once: no trial, no card. Login details are shown once after creating.</span></div>
     </form>

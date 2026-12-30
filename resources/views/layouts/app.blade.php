@@ -168,8 +168,8 @@
                     @unless (request()->routeIs('subscription.*'))
                     <div class="mb-5 rounded-xl bg-brand-50 border border-brand-100 text-brand-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
                         <x-icon name="card" class="w-5 h-5" />
-                        <span class="flex-1"><b>Add your card or UPI to start your free trial.</b> You can look around, but sending and changes start after that.</span>
-                        @if ($isManager ?? false)<a href="{{ route('subscription.index') }}" class="font-semibold underline">Add card or UPI</a>@endif
+                        <span class="flex-1"><b>{{ $currentWorkspace::firstStep() }}</b> You can look around, but sending and changes start after that.</span>
+                        @if ($isManager ?? false)<a href="{{ route('subscription.index') }}" class="font-semibold underline">{{ \App\Services\Billing\CardBilling::enabled() ? 'Add card or UPI' : 'Choose a plan' }}</a>@endif
                     </div>
                     @endunless
                 @elseif (($cardSub = $currentWorkspace->cardSubscription()) && $cardSub->isLive())
@@ -211,7 +211,7 @@
         </main>
     </div>
 </div>
-@if (request()->isMethod('get') && ! request()->routeIs('subscription.index') && ($isManager ?? false) && ! session('impersonator_id') && ($currentWorkspace ?? null)?->needsFirstCard() && \App\Services\Billing\CardBilling::gateway())
+@if (request()->isMethod('get') && ! request()->routeIs('subscription.index') && ($isManager ?? false) && ! session('impersonator_id') && ($currentWorkspace ?? null)?->needsFirstCard() && \App\Services\Billing\CardBilling::enabled())
     @include('subscription._plan_sheet')
 @endif
 @include('partials.error_popup')

@@ -5,7 +5,7 @@
     use App\Support\Num;
     $in = 'w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none';
     $lb = 'block text-xs font-semibold text-slate-500 mb-1';
-    $planOptions = collect(config('billing.plans'))->flatMap(fn ($p, $k) => collect(config('billing.cycles'))->mapWithKeys(fn ($c, $ck) => ["$k|$ck" => $p['name'].' · '.$c['label'].' — ₹'.Num::indian(Wallet::cost($me, $k, $ck) / 100).' from wallet']));
+    $planOptions = collect(\App\Services\Billing\Billing::resellerPlans())->flatMap(fn ($p, $k) => collect(config('billing.cycles'))->mapWithKeys(fn ($c, $ck) => ["$k|$ck" => $p['name'].' · '.$c['label'].' — ₹'.Num::indian(Wallet::cost($me, $k, $ck) / 100).' from wallet']));
 @endphp
 
 @section('content')

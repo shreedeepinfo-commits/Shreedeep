@@ -30,7 +30,7 @@ class CardBilling
         };
     }
 
-    /** Put a new workspace under the card rules: nothing can be sent until a card is added. */
+    /** A new workspace of our own: nothing can be sent until the first plan is paid (or, with the card trial on, a card is added). */
     public static function requireCard(Workspace $workspace): void
     {
         $workspace->forceFill(['requires_card' => true, 'trial_ends_at' => null])->save();
@@ -59,7 +59,7 @@ class CardBilling
      */
     public static function cyclesFor(Workspace $workspace): array
     {
-        $cycles = collect(config('billing.cycles'));
+        $cycles = collect(Billing::cycles());
         $sub = $workspace->cardSubscription();
         if ($sub?->isLive() && $sub->status !== 'trial') {
             $cycles = $sub->status === 'active' && $workspace->hasActivePlan()

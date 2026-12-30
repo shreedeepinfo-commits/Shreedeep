@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 class SubscriptionTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, \Tests\Concerns\SellsMonthlyPlans;
 
     private User $user;
 
@@ -23,6 +23,7 @@ class SubscriptionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->sellMonthlyPlans();
         config(['billing.plans.starter.price' => 999, 'billing.plans.growth.price' => 2499, 'billing.plans.pro.price' => 4999, 'billing.plans.growth.rates' => [], 'billing.plans.starter.rates' => []]); // fixed here so real price changes do not break the sums
         config([
             'billing.seller.state' => 'Rajasthan',

@@ -75,7 +75,7 @@ class PanelController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'regex:/^\+?\d{10,15}$/'],
-            'plan' => ['nullable', Rule::in(array_keys(config('billing.plans')))],
+            'plan' => ['nullable', Rule::in(array_keys(\App\Services\Billing\Billing::resellerPlans()))],
             'cycle' => ['required_with:plan', 'nullable', Rule::in(array_keys(config('billing.cycles')))],
         ]);
         [$workspace, $password] = Provisioning::createCustomer($this->me(), $data, $request->user());
@@ -87,7 +87,7 @@ class PanelController extends Controller
     public function activate(Request $request, Workspace $workspace)
     {
         $data = $request->validate([
-            'plan' => ['required', Rule::in(array_keys(config('billing.plans')))],
+            'plan' => ['required', Rule::in(array_keys(\App\Services\Billing\Billing::resellerPlans()))],
             'cycle' => ['required', Rule::in(array_keys(config('billing.cycles')))],
         ]);
         $tx = Wallet::activate($this->me(), $this->customer($workspace), $data['plan'], $data['cycle'], $request->user());
@@ -209,7 +209,7 @@ class PanelController extends Controller
             'low_balance_alert' => ['required', 'numeric', 'min:0', 'max:10000000'],
             'prices' => ['required', 'array'],
         ];
-        foreach (array_keys(config('billing.plans')) as $plan) {
+        foreach (array_keys(\App\Services\Billing\Billing::resellerPlans()) as $plan) {
             $rules["prices.$plan"] = ['required', 'numeric', 'min:0', 'max:1000000'];
         }
         $data = $request->validate($rules);

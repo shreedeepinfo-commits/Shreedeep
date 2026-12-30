@@ -18,7 +18,7 @@ use Tests\TestCase;
 
 class CardTrialTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, \Tests\Concerns\SellsMonthlyPlans;
 
     private Workspace $ws;
 
@@ -38,6 +38,11 @@ class CardTrialTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->sellMonthlyPlans([
+            'starter' => ['quarterly' => 949, 'halfyearly' => 899, 'yearly' => 799, 'biennial' => 639],
+            'growth' => ['quarterly' => 1424, 'halfyearly' => 1349, 'yearly' => 1199, 'biennial' => 959],
+            'pro' => ['quarterly' => 1899, 'halfyearly' => 1799, 'yearly' => 1499, 'biennial' => 1199],
+        ]);
         config(['billing.plans.growth.price' => 1499, 'billing.plans.pro.price' => 1999]);
         config([
             'billing.card_trial' => ['enabled' => true, 'days' => 3, 'messages' => 50, 'min_months' => 3, 'grace_days' => 4, 'auto_debit_max' => 15000, 'refund_days' => 3],
@@ -528,13 +533,12 @@ class CardTrialTest extends TestCase
         $this->assertSame(now()->addMonthsNoOverflow(6)->timestamp, $this->ws->fresh()->plan_ends_at->timestamp);
     }
 
-    public function test_existing_customers_and_switched_off_setting_are_untouched(): void
+    public function test_existing_customers_are_untouched(): void
     {
-        config(['billing.card_trial.enabled' => false]);
-        $this->post('/register', ['name' => 'Old', 'company' => 'Shop', 'email' => 'old@example.com', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1'])->assertRedirect('/dashboard');
-        $this->ws = Workspace::firstOrFail();
+        $old = User::factory()->create();
+        $this->ws = $old->createWorkspace('Shop'); // from before card billing
+        $this->actingAs($old);
         $this->assertTrue($this->ws->onTrial());
-        config(['billing.card_trial.enabled' => true]);
         $this->assertSame('', $this->sendError());
         $this->get('/subscription')->assertOk()->assertSee('Quarterly')->assertDontSee('Trial messages');
         $this->choose()->assertNotFound();
