@@ -198,4 +198,19 @@ class FlowsTest extends TestCase
         $this->actingAs($this->user)->get("/flows/{$flow->id}/edit")->assertNotFound();
         $this->actingAs($this->user)->delete("/flows/{$flow->id}")->assertNotFound();
     }
+
+    public function test_going_live_from_the_list_refuses_a_keyword_clash(): void
+    {
+        $this->liveFlow();
+        $draft = Flow::withoutGlobalScopes()->create([
+            'workspace_id' => $this->account->workspace_id, 'name' => 'Second', 'triggers' => ['HI'],
+            'status' => 'draft', 'definition' => FlowStarters::definition('real_estate'),
+        ]);
+        $this->actingAs($this->user)->post("/flows/{$draft->id}/toggle")->assertSessionHasErrors('triggers');
+        $this->assertSame('draft', $draft->fresh()->status);
+
+        $draft->update(['triggers' => ['offers']]);
+        $this->post("/flows/{$draft->id}/toggle")->assertSessionHasNoErrors();
+        $this->assertSame('active', $draft->fresh()->status);
+    }
 }

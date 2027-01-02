@@ -27,7 +27,7 @@
                     <summary class="text-sm text-brand-700 cursor-pointer">Edit costs</summary>
                     <form method="POST" action="{{ route('reseller.resellers.update', $c) }}" class="mt-3 space-y-3">
                         @csrf @method('PUT')
-                        @include('partials.reseller-costs', ['values' => collect(config('billing.plans'))->map(fn ($p, $k) => $c->cost($k))->all(), 'min' => collect(config('billing.plans'))->map(fn ($p, $k) => $me->cost($k))->all()])
+                        @include('partials.reseller-costs', ['values' => collect(\App\Services\Billing\Billing::resellerPlans())->map(fn ($p, $k) => $c->cost($k))->all(), 'min' => collect(\App\Services\Billing\Billing::resellerPlans())->map(fn ($p, $k) => $me->cost($k))->all()])
                         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="can_create_resellers" value="1" class="rounded" @checked($c->can_create_resellers)> Can create their own sub-resellers</label>
                         <x-btn icon="check" class="!py-2">Save</x-btn>
                     </form>

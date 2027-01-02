@@ -183,6 +183,10 @@ class TemplateController extends Controller
             'otp_button_text' => ['nullable', 'string', 'max:25'],
         ], ['name.regex' => 'Template name may only use lowercase letters, numbers and underscores.', 'header.required_if' => 'Write the header text.']);
 
+        if (! $auth) {
+            $this->checkVariables($data);
+        }
+
         // WhatsApp button rules: max 2 website, 1 call and 1 coupon button; links and numbers must be filled.
         $buttons = collect($data['buttons'] ?? [])->filter(fn ($b) => ! empty($b['text']) || ($b['type'] ?? null) === 'COPY_CODE' && ! empty($b['value']));
         $errors = [];
@@ -209,6 +213,36 @@ class TemplateController extends Controller
         $data['buttons'] = $buttons->values()->all();
 
         return $data;
+    }
+
+    /** Meta rejects a body that starts or ends with a variable, and reviewers need a real example for each one. */
+    private function checkVariables(array $data): void
+    {
+        $errors = [];
+        $body = trim($data['body']);
+        if (preg_match('/^\{\{\s*\d+\s*\}\}|\{\{\s*\d+\s*\}\}$/', $body)) {
+            $errors['body'] = 'The message cannot start or end with a variable. Add some text before and after it.';
+        }
+
+        preg_match_all('/\{\{\s*(\d+)\s*\}\}/', $body, $m);
+        $numbers = array_values(array_unique(array_map('intval', $m[1])));
+        sort($numbers);
+        if ($numbers && $numbers !== range(1, count($numbers))) {
+            $errors['body'] = 'Number the variables in order: {{1}}, {{2}}, {{3}}, without gaps.';
+        }
+        $examples = array_values($data['body_examples'] ?? []);
+        foreach ($numbers as $n) {
+            if (trim((string) ($examples[$n - 1] ?? '')) === '') {
+                $errors['body_examples'] = 'Write a real example for every variable, such as a name or an order number. Meta uses it to review the template.';
+            }
+        }
+
+        if (($data['header_type'] ?? null) === 'text' && str_contains((string) ($data['header'] ?? ''), '{{1}}') && trim((string) ($data['header_example'] ?? '')) === '') {
+            $errors['header_example'] = 'Write a real example for the header variable.';
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /** Header media sample: a new upload, or the one the template already has. */

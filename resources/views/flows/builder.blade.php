@@ -84,6 +84,9 @@
 <script>
 const TYPES = {
     message: { label: 'Message', color: 'bg-sky-50 text-sky-700', hint: 'Sends text and continues to the next step.' },
+    image: { label: 'Image', color: 'bg-teal-50 text-teal-700', hint: 'Sends a photo (JPG or PNG, up to 5 MB) with an optional caption.', accept: '.jpg,.jpeg,.png' },
+    video: { label: 'Video', color: 'bg-indigo-50 text-indigo-700', hint: 'Sends a video (MP4 or 3GP, up to 16 MB) with an optional caption.', accept: '.mp4,.3gp' },
+    document: { label: 'PDF / File', color: 'bg-orange-50 text-orange-700', hint: 'Sends a PDF or file (PDF, Word, Excel, PowerPoint, up to 25 MB).', accept: '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv' },
     buttons: { label: 'Buttons', color: 'bg-brand-50 text-brand-700', hint: 'Up to 3 reply buttons (20 characters each).' },
     list: { label: 'List menu', color: 'bg-violet-50 text-violet-700', hint: 'A menu with up to 10 options (24 characters each).' },
     question: { label: 'Question', color: 'bg-amber-50 text-amber-700', hint: 'Waits for a typed answer and saves it on the contact.' },
@@ -95,12 +98,24 @@ let selected = def.start;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const newId = () => 'n' + Math.random().toString(36).slice(2, 8);
 const isChoice = n => n && (n.type === 'buttons' || n.type === 'list');
+const isMedia = n => n && ['image', 'video', 'document'].includes(n.type);
+const passesOn = n => n && (n.type === 'message' || isMedia(n));
+const MEDIA_UPLOAD = @json(route('flows.media.store')), MEDIA_SHOW = @json(route('flows.media.show')), CSRF = @json(csrf_token());
+const mediaUrl = m => m?.path ? MEDIA_SHOW + '?path=' + encodeURIComponent(m.path) : '';
+const stepName = n => short(n.text, 60) || (isMedia(n) && n.media?.name) || '';
+function mediaPreview(n, size = 'card') {
+    if (!isMedia(n) || !n.media?.path) return '';
+    const url = esc(mediaUrl(n.media)), h = size === 'card' ? 'max-h-28' : 'max-h-44';
+    if (n.type === 'image') return `<img src="${url}" alt="" class="mt-2 w-full ${h} object-cover rounded-lg border border-slate-100">`;
+    if (n.type === 'video') return `<video src="${url}" ${size === 'card' ? 'muted preload="metadata"' : 'controls preload="metadata"'} class="mt-2 w-full ${h} rounded-lg bg-black"></video>`;
+    return `<div class="mt-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5"><span class="text-[10px] font-bold rounded bg-red-600 text-white px-1.5 py-0.5">${esc((n.media.name.split('.').pop() || 'file').toUpperCase())}</span><span class="text-xs truncate">${esc(n.media.name)}</span></div>`;
+}
 const short = (s, n = 60) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
 
 function children(node) {
     if (!node) return [];
     if (isChoice(node)) return (node.options || []).map(o => ({ label: o.title, next: o.next }));
-    if (node.type === 'message' || node.type === 'question') return node.next ? [{ label: node.type === 'question' ? 'answer' : 'then', next: node.next }] : [];
+    if (passesOn(node) || node.type === 'question') return node.next ? [{ label: node.type === 'question' ? 'answer' : 'then', next: node.next }] : [];
     return [];
 }
 
@@ -113,12 +128,13 @@ function card(id) {
             <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${t.color}">${t.label}</span>
             ${id === def.start ? '<span class="text-[10px] font-bold uppercase text-emerald-600">● Start</span>' : ''}
         </div>
-        <div class="text-[13px] text-slate-700 mt-2 whitespace-pre-line">${esc(short(n.text, 90)) || '<span class="text-slate-400">No message yet</span>'}</div>${opts}${extra}</button>`;
+        ${mediaPreview(n)}${isMedia(n) && !n.media?.path ? '<div class="mt-2 text-xs text-amber-700">No file uploaded yet</div>' : ''}
+        <div class="text-[13px] text-slate-700 mt-2 whitespace-pre-line">${esc(short(n.text, 90)) || (isMedia(n) ? '' : '<span class="text-slate-400">No message yet</span>')}</div>${opts}${extra}</button>`;
 }
 
 function renderTree(id, seen) {
     if (!id || !def.nodes[id]) return '<div class="w-40 text-center text-xs text-slate-400 border-2 border-dashed border-slate-200 rounded-xl py-2 bg-white">End of flow</div>';
-    if (seen.has(id)) return `<button type="button" data-node="${id}" class="node w-44 text-xs rounded-xl border-2 border-dashed border-brand-300 bg-brand-50 text-brand-700 py-2 px-3">↪ Goes to: ${esc(short(def.nodes[id].text, 28))}</button>`;
+    if (seen.has(id)) return `<button type="button" data-node="${id}" class="node w-44 text-xs rounded-xl border-2 border-dashed border-brand-300 bg-brand-50 text-brand-700 py-2 px-3">↪ Goes to: ${esc(short(stepName(def.nodes[id]), 28))}</button>`;
     seen.add(id);
     const kids = children(def.nodes[id]);
     let html = card(id);
@@ -141,7 +157,7 @@ function render() {
 
 function stepOptions(current) {
     return `<option value="">— End flow —</option>` + Object.keys(def.nodes).map(id =>
-        `<option value="${id}" ${id === current ? 'selected' : ''}>${esc(TYPES[def.nodes[id].type]?.label)}: ${esc(short(def.nodes[id].text, 32))}</option>`).join('') + `<option value="__new">➕ New step…</option>`;
+        `<option value="${id}" ${id === current ? 'selected' : ''}>${esc(TYPES[def.nodes[id].type]?.label)}: ${esc(short(stepName(def.nodes[id]), 32))}</option>`).join('') + `<option value="__new">➕ New step…</option>`;
 }
 
 function renderEditor() {
@@ -152,7 +168,13 @@ function renderEditor() {
         <label class="block"><span class="font-medium">Step type</span>
             <select data-f="type" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === n.type ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
             <span class="text-xs text-slate-500">${TYPES[n.type].hint}</span></label>
-        <label class="block"><span class="font-medium">Message</span>
+        ${isMedia(n) ? `<div><span class="font-medium">${n.type === 'document' ? 'PDF / file' : TYPES[n.type].label}</span>
+            <div id="media-box">${mediaPreview(n, 'editor')}</div>
+            <label class="mt-2 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 hover:border-brand-400 px-3 py-3 cursor-pointer text-brand-700 font-semibold">
+                <input type="file" id="media-file" accept="${TYPES[n.type].accept}" class="hidden">
+                <span id="media-label">${n.media?.path ? 'Replace file' : 'Upload ' + (n.type === 'document' ? 'PDF / file' : n.type)}</span></label>
+            <div id="media-status" class="text-xs mt-1 text-slate-500"></div></div>` : ''}
+        <label class="block"><span class="font-medium">${isMedia(n) ? 'Caption (optional)' : 'Message'}</span>
             <textarea data-f="text" rows="4" maxlength="1024" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2">${esc(n.text)}</textarea></label>
         ${n.type === 'list' ? `<label class="block"><span class="font-medium">Menu button text</span><input data-f="button" maxlength="20" value="${esc(n.button || 'Choose')}" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2"></label>` : ''}
         ${n.type === 'question' ? `<label class="block"><span class="font-medium">Save answer as</span><input data-f="save_as" value="${esc(n.save_as || '')}" placeholder="budget" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2 font-mono"><span class="text-xs text-slate-500">Saved on the contact; usable as a campaign variable.</span></label>` : ''}
@@ -163,7 +185,7 @@ function renderEditor() {
                 <button type="button" data-del-opt="${i}" class="px-2 text-slate-400 hover:text-red-600" title="Remove">×</button></div>
                 ${n.type === 'list' ? `<input data-o="${i}" data-k="description" maxlength="72" value="${esc(o.description || '')}" placeholder="Description (optional)" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs">` : ''}
                 <select data-o="${i}" data-k="next" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs">${stepOptions(o.next)}</select></div>`).join('')}</div></div>` : ''}
-        ${(n.type === 'message' || n.type === 'question') ? `<label class="block"><span class="font-medium">Then go to</span><select data-f="next" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2">${stepOptions(n.next)}</select></label>` : ''}
+        ${(passesOn(n) || n.type === 'question') ? `<label class="block"><span class="font-medium">Then go to</span><select data-f="next" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2">${stepOptions(n.next)}</select></label>` : ''}
         <div class="flex gap-2 pt-2 border-t border-slate-100">
             ${selected !== def.start ? '<button type="button" id="make-start" class="text-xs rounded-lg border border-slate-200 px-3 py-1.5">Set as start</button>' : ''}
             <button type="button" id="del-step" class="text-xs rounded-lg border border-red-200 text-red-600 px-3 py-1.5 ml-auto">Delete step</button>
@@ -177,6 +199,11 @@ function renderEditor() {
             if (isChoice(n) && !n.options?.length) n.options = [{ title: 'Yes', next: null }, { title: 'No', next: null }];
             if (n.type === 'buttons' && n.options.length > 3) n.options = n.options.slice(0, 3);
             if (n.type === 'question' && !n.save_as) n.save_as = 'answer';
+            if (!isChoice(n)) delete n.options;
+            if (n.type !== 'list') delete n.button;
+            if (n.type !== 'question') delete n.save_as;
+            if (!passesOn(n) && n.type !== 'question') n.next = null;
+            if (!isMedia(n) || (n.media?.path && !(TYPES[n.type].accept || '').split(',').includes('.' + n.media.path.split('.').pop()))) delete n.media;
             return render();
         }
         lightRender();
@@ -187,6 +214,29 @@ function renderEditor() {
         o[el.dataset.k] = el.value || (el.dataset.k === 'next' ? null : '');
         el.tagName === 'SELECT' ? render() : lightRender();
     }));
+    box.querySelector('#media-file')?.addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const status = box.querySelector('#media-status'), label = box.querySelector('#media-label');
+        status.className = 'text-xs mt-1 text-slate-500';
+        status.textContent = 'Uploading ' + file.name + '…';
+        label.textContent = 'Uploading…';
+        const form = new FormData();
+        form.append('type', n.type);
+        form.append('file', file);
+        try {
+            const res = await fetch(MEDIA_UPLOAD, { method: 'POST', body: form, headers: { 'X-CSRF-TOKEN': CSRF, 'Accept': 'application/json' } });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.message || (res.status === 413 ? 'The file is too large.' : 'Upload failed. Please try again.'));
+            n.media = { path: data.path, name: data.name, mime: data.mime };
+            render();
+        } catch (err) {
+            status.className = 'text-xs mt-1 text-red-600';
+            status.textContent = err.message;
+            label.textContent = n.media?.path ? 'Replace file' : 'Upload again';
+            e.target.value = '';
+        }
+    });
     box.querySelectorAll('[data-del-opt]').forEach(el => el.addEventListener('click', () => { n.options.splice(+el.dataset.delOpt, 1); render(); }));
     box.querySelector('#add-opt')?.addEventListener('click', () => { n.options.push({ title: 'Option ' + (n.options.length + 1), next: null }); render(); });
     box.querySelector('#make-start')?.addEventListener('click', () => { def.start = selected; render(); });
@@ -218,8 +268,9 @@ document.getElementById('add-step').addEventListener('click', () => { selected =
 function validate() {
     const errs = [];
     Object.entries(def.nodes).forEach(([id, n]) => {
-        const name = `"${short(n.text, 25) || 'untitled step'}"`;
-        if (!String(n.text || '').trim()) errs.push(`Step ${name} needs a message.`);
+        const name = `"${short(stepName(n), 25) || 'untitled step'}"`;
+        if (!String(n.text || '').trim() && !isMedia(n)) errs.push(`Step ${name} needs a message.`);
+        if (isMedia(n) && !n.media?.path) errs.push(`Step ${name}: upload the ${n.type === 'document' ? 'PDF / file' : n.type} for this step.`);
         if (isChoice(n)) {
             const max = n.type === 'buttons' ? 3 : 10, tmax = n.type === 'buttons' ? 20 : 24;
             if (!n.options.length || n.options.length > max) errs.push(`Step ${name} needs 1 to ${max} options.`);
@@ -247,7 +298,7 @@ function simRun(id) {
     for (let i = 0; i < 10; i++) {
         const n = def.nodes[id];
         if (!n) { simNode = null; bubble('<span class="text-slate-400 text-xs">— flow ended —</span>'); return; }
-        let html = esc(n.text);
+        let html = (isMedia(n) ? mediaPreview(n, 'editor').replace('mt-2 ', '') + (n.text ? '<div class="mt-1"></div>' : '') : '') + esc(n.text);
         if (isChoice(n)) html += `<div class="mt-2 border-t pt-1 space-y-1">${n.options.map((o, j) => `<button type="button" data-sim="${j}" class="block w-full text-center text-sky-600 font-medium py-0.5 hover:bg-sky-50 rounded">${n.type === 'list' ? '☰ ' : ''}${esc(o.title)}</button>`).join('')}</div>`;
         bubble(html);
         simNode = id;

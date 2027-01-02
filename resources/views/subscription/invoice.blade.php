@@ -66,6 +66,7 @@
                 <div class="label">Invoice date</div><div>{{ $invoice->issued_on->format('d M Y') }}</div>
                 <div class="label" style="margin-top:10px">Place of supply</div><div>{{ $b['state'] ?? '—' }}</div>
                 <div class="label" style="margin-top:10px">Payment</div><div>Paid · {{ $invoice->payment?->gateway_payment_id }}</div>
+                @if ($invoice->credit_note_number)<div style="color:#b91c1c;font-weight:600">Refunded on {{ $invoice->refunded_on->format('d M Y') }}<br>Credit note {{ $invoice->credit_note_number }}</div>@endif
             </div>
         </div>
         <table>

@@ -20,7 +20,7 @@
     <x-btn :href="route('automations.index')" variant="outline">← All automations</x-btn>
 </x-page-header>
 
-<form method="POST" action="{{ $automation->exists ? route('automations.update', $automation) : route('automations.store') }}" class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+<form method="POST" action="{{ $automation->exists ? route('automations.update', $automation) : route('automations.store') }}" enctype="multipart/form-data" class="grid grid-cols-1 xl:grid-cols-3 gap-6">
     @csrf
     @if ($automation->exists) @method('PUT') @else <input type="hidden" name="type" value="{{ $type }}"> @endif
 
@@ -62,6 +62,28 @@
                     <label class="{{ $label }}">{{ $type === 'keyword' ? 'Reply' : 'Message' }}</label>
                     <textarea id="msg" name="{{ $type === 'keyword' ? 'reply' : 'message' }}" rows="5" required maxlength="4096" class="{{ $input }}">{{ old($type === 'keyword' ? 'reply' : 'message', $c[$type === 'keyword' ? 'reply' : 'message'] ?? '') }}</textarea>
                     <p class="text-xs text-slate-500 mt-1">Use <code>@{{name}}</code> for the customer's name. Sent as a normal chat message (free inside the 24-hour window).</p>
+                </div>
+                @php $att = $c['media'] ?? null; @endphp
+                <div>
+                    <label class="{{ $label }}">Image, video or PDF <span class="font-normal text-slate-400">(optional)</span></label>
+                    @if ($att)
+                        <div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 mb-2">
+                            @if ($att['type'] === 'image')
+                                <img src="{{ route('flows.media.show', ['path' => $att['path']]) }}" alt="" class="w-20 h-20 object-cover rounded-lg">
+                            @elseif ($att['type'] === 'video')
+                                <video src="{{ route('flows.media.show', ['path' => $att['path']]) }}" class="w-28 h-20 rounded-lg bg-black" controls preload="metadata"></video>
+                            @else
+                                <span class="text-[10px] font-bold rounded bg-red-600 text-white px-1.5 py-0.5">{{ strtoupper(pathinfo($att['name'], PATHINFO_EXTENSION)) }}</span>
+                            @endif
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm truncate">{{ $att['name'] }}</div>
+                                <label class="text-xs text-red-600 flex items-center gap-1 mt-1"><input type="checkbox" name="remove_attachment" value="1" class="rounded"> Remove this file</label>
+                            </div>
+                        </div>
+                    @endif
+                    <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.mp4,.3gp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-700 file:font-semibold">
+                    <p class="text-xs text-slate-500 mt-1">{{ $att ? 'Choose a new file to replace it. ' : '' }}JPG/PNG photo up to 5 MB, MP4 video up to 16 MB, or PDF/Word/Excel up to 25 MB. The message above goes as its caption.</p>
+                    @error('attachment')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                 </div>
             </div>
         @endif

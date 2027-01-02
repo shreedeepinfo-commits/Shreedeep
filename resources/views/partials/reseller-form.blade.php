@@ -3,7 +3,7 @@
     $in = 'w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none';
     $lb = 'block text-xs font-semibold text-slate-500 mb-1';
     $pct = config('reseller.default_cost_percent') / 100;
-    $defaults = collect(config('billing.plans'))->map(fn ($p, $k) => $parent ? (int) ceil($parent->cost($k) * 1.15) : (int) round($p['price'] * $pct))->all();
+    $defaults = collect(\App\Services\Billing\Billing::resellerPlans())->map(fn ($p, $k) => $parent ? (int) ceil($parent->cost($k) * 1.15) : (int) round($p['price'] * $pct))->all();
 @endphp
 <form method="POST" action="{{ $action }}" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
     @csrf
@@ -20,7 +20,7 @@
     </div>
     <div>
         <div class="text-sm font-medium mb-2">What this reseller pays you (rental per customer)</div>
-        @include('partials.reseller-costs', ['values' => $defaults, 'min' => $parent ? collect(config('billing.plans'))->map(fn ($p, $k) => $parent->cost($k))->all() : []])
+        @include('partials.reseller-costs', ['values' => $defaults, 'min' => $parent ? collect(\App\Services\Billing\Billing::resellerPlans())->map(fn ($p, $k) => $parent->cost($k))->all() : []])
     </div>
     @if (! $parent)
         <div><label class="{{ $lb }}">Opening wallet balance (₹, optional)</label><input type="number" name="opening_balance" value="{{ old('opening_balance') }}" min="0" step="1" class="{{ $in }}"></div>

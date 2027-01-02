@@ -21,6 +21,10 @@ class ProfileController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
         ]);
+        // The Super Admin login is fixed to SUPER_ADMIN_EMAIL; changing it here would lock the owner out.
+        if ($user->isSuperAdmin() && config('app.super_admin_email') && strtolower($data['email']) !== strtolower($user->email)) {
+            return back()->withErrors(['email' => 'The Super Admin email cannot be changed here. Create a separate user for your own WhatsApp panel.'])->withInput();
+        }
         $user->update($data);
 
         return back()->with('status', 'Profile updated.');

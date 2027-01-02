@@ -7,8 +7,11 @@ use App\Models\FlowSession;
 use App\Models\WhatsappAccount;
 use App\Services\Flows\FlowDefinition;
 use App\Services\Flows\FlowStarters;
+use App\Services\WhatsApp\MediaSender;
 use App\Support\CurrentWorkspace;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -67,8 +70,13 @@ class FlowController extends Controller
 
     public function toggle(Flow $flow)
     {
-        if ($flow->status !== 'active' && ($errors = FlowDefinition::errors($flow->definition))) {
-            return back()->withErrors($errors);
+        if ($flow->status !== 'active') {
+            if ($errors = FlowDefinition::errors($flow->definition)) {
+                return back()->withErrors($errors);
+            }
+            if ($clash = $this->triggerClash(collect($flow->triggers), $flow)) {
+                return back()->withErrors(['triggers' => "The live flow \"{$clash->name}\" already uses one of these keywords. Pause it first or change the keywords."]);
+            }
         }
         $flow->update(['status' => $flow->status === 'active' ? 'draft' : 'active']);
 
@@ -95,6 +103,51 @@ class FlowController extends Controller
         return redirect()->route('flows.index')->with('status', 'Flow deleted.');
     }
 
+    /** Upload the file for an image, video or PDF step. Returns what the step stores. */
+    public function uploadMedia(Request $request)
+    {
+        $request->validate([
+            'type' => ['required', Rule::in(FlowDefinition::MEDIA_TYPES)],
+            'file' => ['required', 'file'],
+        ], ['file.required' => 'Choose a file to upload.', 'file.file' => 'The upload failed. The file may be too large.']);
+
+        $stored = MediaSender::store($request->file('file'), app(CurrentWorkspace::class)->id(), $request->input('type'));
+        if (is_string($stored)) {
+            return response()->json(['message' => $stored], 422);
+        }
+        ['path' => $path, 'name' => $name, 'mime' => $mime] = $stored;
+        $file = $request->file('file');
+
+        return response()->json([
+            'path' => $path,
+            'name' => $name,
+            'mime' => $mime,
+            'size' => $file->getSize(),
+            'url' => route('flows.media.show', ['path' => $path]),
+        ]);
+    }
+
+    /** Show a step's file in the builder (only to the workspace that uploaded it). */
+    public function showMedia(Request $request)
+    {
+        $path = (string) $request->query('path');
+        abort_unless($this->ownsMedia($path) && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    /** Another live flow that already starts on one of these keywords. */
+    private function triggerClash(\Illuminate\Support\Collection $triggers, ?Flow $flow): ?Flow
+    {
+        return Flow::where('status', 'active')->when($flow, fn ($q) => $q->whereKeyNot($flow->id))->get()
+            ->first(fn (Flow $f) => $triggers->contains(fn ($t) => $f->matches((string) $t)));
+    }
+
+    private function ownsMedia(string $path): bool
+    {
+        return (bool) preg_match('#^flow-media/'.app(CurrentWorkspace::class)->id().'/[A-Za-z0-9._-]+$#', $path);
+    }
+
     private function builder(Flow $flow)
     {
         return view('flows.builder', ['flow' => $flow, 'accounts' => WhatsappAccount::all()]);
@@ -117,14 +170,18 @@ class FlowController extends Controller
         }
 
         $definition = json_decode($data['definition'], true);
-        if ($errors = FlowDefinition::errors($definition)) {
-            throw ValidationException::withMessages(['definition' => $errors]);
+        if (! is_array($definition) || ($errors = FlowDefinition::errors($definition))) {
+            throw ValidationException::withMessages(['definition' => $errors ?? ['The flow could not be read. Reload the page and try again.']]);
+        }
+        foreach ($definition['nodes'] as $node) {
+            $path = $node['media']['path'] ?? null;
+            if (in_array($node['type'] ?? null, FlowDefinition::MEDIA_TYPES, true) && (! $this->ownsMedia((string) $path) || ! Storage::disk('local')->exists($path))) {
+                throw ValidationException::withMessages(['definition' => 'A file in this flow is missing. Upload it again on its step.']);
+            }
         }
 
         if ($data['status'] === 'active') {
-            $clash = Flow::where('status', 'active')->when($flow, fn ($q) => $q->whereKeyNot($flow->id))->get()
-                ->first(fn (Flow $f) => $triggers->contains(fn ($t) => $f->matches($t)));
-            if ($clash) {
+            if ($clash = $this->triggerClash($triggers, $flow)) {
                 throw ValidationException::withMessages(['triggers' => "The live flow \"{$clash->name}\" already uses one of these keywords."]);
             }
         }

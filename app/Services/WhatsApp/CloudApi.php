@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Services\Billing\SendGuard;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 /** Thin wrapper over the WhatsApp Cloud API / Graph API for one access token. */
 class CloudApi
 {
-    public function __construct(private ?string $token = null) {}
+    public function __construct(private ?string $token = null, private ?int $workspaceId = null) {}
 
     public static function baseUrl(): string
     {
@@ -120,7 +121,15 @@ class CloudApi
 
     public function sendMessage(string $phoneNumberId, array $message): array
     {
-        return $this->post("{$phoneNumberId}/messages", array_merge(['messaging_product' => 'whatsapp'], $message));
+        $counted = $this->workspaceId && SendGuard::reserve($this->workspaceId);
+        try {
+            return $this->post("{$phoneNumberId}/messages", array_merge(['messaging_product' => 'whatsapp'], $message));
+        } catch (\Throwable $e) {
+            if ($counted) {
+                SendGuard::release($this->workspaceId);
+            }
+            throw $e;
+        }
     }
 
     public function sendText(string $phoneNumberId, string $to, string $body): array
@@ -141,6 +150,32 @@ class CloudApi
         }
 
         return $this->sendMessage($phoneNumberId, ['to' => $to, 'type' => 'template', 'template' => $template]);
+    }
+
+    /** Replace the JSON of a draft WhatsApp Flow. */
+    public function uploadFlowJson(string $flowId, string $json): array
+    {
+        return $this->handle($this->http()
+            ->attach('file', $json, 'flow.json', ['Content-Type' => 'application/json'])
+            ->post("{$flowId}/assets", ['name' => 'flow.json', 'asset_type' => 'FLOW_JSON']));
+    }
+
+    /** Message with a button that opens a published WhatsApp Flow. */
+    public function sendFlow(string $phoneNumberId, string $to, string $body, string $button, string $flowId, string $token): array
+    {
+        return $this->sendMessage($phoneNumberId, [
+            'recipient_type' => 'individual',
+            'to' => $to,
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'flow',
+                'body' => ['text' => $body],
+                'action' => ['name' => 'flow', 'parameters' => [
+                    'flow_message_version' => '3', 'flow_id' => $flowId, 'flow_cta' => $button, 'flow_token' => $token,
+                    'flow_action' => 'navigate', 'flow_action_payload' => ['screen' => 'FORM'],
+                ]],
+            ],
+        ]);
     }
 
     /** Reply buttons (max 3, title <= 20 chars). $buttons = [[id, title], ...] */

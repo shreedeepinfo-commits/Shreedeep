@@ -23,6 +23,7 @@ class SuperAdminTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['billing.plans.starter.price' => 999, 'billing.plans.growth.price' => 2499, 'billing.plans.pro.price' => 4999]); // fixed here so real price changes do not break the sums
         $this->admin = User::factory()->create(['name' => 'Boss']);
         $this->admin->forceFill(['is_super_admin' => true])->save();
         $this->owner = User::factory()->create(['email' => 'owner@shop.test']);
@@ -110,5 +111,36 @@ class SuperAdminTest extends TestCase
         $this->artisan('admin:make', ['email' => 'new@admin.test', '--password' => 'longpassword'])->assertSuccessful();
         $this->assertTrue(User::where('email', 'new@admin.test')->first()->is_super_admin);
         $this->artisan('admin:make', ['email' => 'nobody@x.test'])->assertFailed();
+    }
+
+    public function test_only_the_super_admin_email_opens_the_admin_panel(): void
+    {
+        config(['app.super_admin_email' => 'Admin@Platform.test']);
+
+        // Flag alone is not enough: an old admin login whose email was changed loses access.
+        $this->actingAs($this->admin)->get('/admin')->assertNotFound();
+        $this->post('/logout');
+
+        $boss = User::factory()->create(['email' => 'admin@platform.test', 'password' => 'secret-pass-1']);
+        $boss->forceFill(['is_super_admin' => true])->save();
+        $boss->createWorkspace('Owner panel');
+        $this->post('/login', ['email' => 'admin@platform.test', 'password' => 'secret-pass-1'])->assertRedirect(route('admin.dashboard'));
+        $this->get('/admin')->assertOk();
+
+        // Its email cannot be changed from the profile page.
+        $this->put('/profile', ['name' => 'Boss', 'email' => 'me@elsewhere.test'])->assertSessionHasErrors('email');
+        $this->assertSame('admin@platform.test', $boss->fresh()->email);
+    }
+
+    public function test_make_admin_keeps_one_owner_and_checks_the_env_email(): void
+    {
+        config(['app.super_admin_email' => 'admin@platform.test']);
+        $this->artisan('admin:make', ['email' => 'owner@shop.test'])->assertFailed();
+        $this->assertFalse($this->owner->fresh()->is_super_admin);
+
+        $this->artisan('admin:make', ['email' => 'admin@platform.test', '--generate' => true])
+            ->expectsOutputToContain('New password (shown once)')->assertSuccessful();
+        $this->assertTrue(User::where('email', 'admin@platform.test')->first()->isSuperAdmin());
+        $this->assertFalse($this->admin->fresh()->is_super_admin);
     }
 }

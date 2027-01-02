@@ -7,6 +7,8 @@ use App\Models\Contact;
 use App\Models\Message;
 use App\Models\WhatsappAccount;
 use App\Services\WhatsApp\CloudApiException;
+use App\Services\WhatsApp\MediaSender;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -86,15 +88,42 @@ class AutomationEngine
     private function reply(WhatsappAccount $account, Contact $contact, Automation $automation, string $text): int
     {
         $text = trim(self::personalise($text, $contact));
-        if ($text === '') {
+        $media = $automation->config['media'] ?? null;
+        if ($text === '' && ! $media) {
             return 0;
         }
 
+        $ok = true;
+        if ($media) {
+            // A caption can be 1024 characters; a longer reply goes as its own message after the file.
+            $caption = mb_strlen($text) <= 1024 ? $text : '';
+            $ok = $this->sendOne($account, $contact, $automation, $media['type'], $caption, $media);
+            if ($caption === '' && $text !== '') {
+                $ok = $this->sendOne($account, $contact, $automation, 'text', $text) && $ok;
+            }
+        } else {
+            $ok = $this->sendOne($account, $contact, $automation, 'text', $text);
+        }
+
+        if (! $ok) {
+            return 0;
+        }
+        $automation->increment('sent_count');
+
+        return 1;
+    }
+
+    private function sendOne(WhatsappAccount $account, Contact $contact, Automation $automation, string $type, string $text, ?array $media = null): bool
+    {
+        $error = null;
         try {
-            $result = $account->api()->sendText($account->phone_number_id, $contact->phone, $text);
-        } catch (CloudApiException $e) {
+            $result = $media
+                ? app(MediaSender::class)->send($account, $contact->phone, $type, $media, $text)
+                : $account->api()->sendText($account->phone_number_id, $contact->phone, $text);
+        } catch (CloudApiException|ConnectionException $e) {
             Log::warning('Automation reply failed', ['automation' => $automation->id, 'contact' => $contact->id, 'error' => $e->getMessage()]);
             $result = null;
+            $error = $e->getMessage();
         }
 
         Message::withoutGlobalScopes()->create([
@@ -104,20 +133,18 @@ class AutomationEngine
             'direction' => 'out',
             'wamid' => $result['messages'][0]['id'] ?? null,
             'phone' => $contact->phone,
-            'type' => 'text',
-            'body' => $text,
+            'type' => $type,
+            'body' => $media ? trim('['.$type.'] '.($text !== '' ? $text : ($media['name'] ?? ''))) : $text,
+            'media_path' => $media['path'] ?? null,
+            'media_mime' => $media['mime'] ?? null,
+            'media_name' => $media['name'] ?? null,
             'payload' => ['automation_id' => $automation->id],
             'status' => $result ? 'sent' : 'failed',
-            'error_message' => $result ? null : 'Automatic reply could not be sent',
+            'error_message' => $result ? null : mb_strimwidth('Automatic reply could not be sent: '.$error, 0, 250, '…'),
             'sent_at' => $result ? now() : null,
             'failed_at' => $result ? null : now(),
         ]);
 
-        if (! $result) {
-            return 0;
-        }
-        $automation->increment('sent_count');
-
-        return 1;
+        return (bool) $result;
     }
 }

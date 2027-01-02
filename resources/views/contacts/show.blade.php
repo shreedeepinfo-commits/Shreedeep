@@ -42,6 +42,7 @@
         <form method="POST" action="{{ route('contacts.lead', $contact) }}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
             @csrf
             <div class="font-semibold flex items-center gap-2"><x-icon name="chart" class="w-5 h-5 text-brand-600" /> Lead</div>
+            @if ($currentWorkspace->hasCrm())
             <div class="grid grid-cols-2 gap-3">
                 <label class="block"><span class="text-xs font-medium text-slate-500">Stage</span>
                     <select name="lead_status" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
@@ -50,6 +51,7 @@
                 <label class="block"><span class="text-xs font-medium text-slate-500">Deal value (₹)</span>
                     <input name="deal_value" type="number" step="0.01" min="0" value="{{ $contact->deal_value !== null ? (float) $contact->deal_value : '' }}" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"></label>
             </div>
+            @endif
             <label class="block"><span class="text-xs font-medium text-slate-500">Owner</span>
                 <select name="assigned_user_id" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
                     <option value="">Nobody</option>
@@ -57,12 +59,14 @@
                 </select></label>
             <label class="block"><span class="text-xs font-medium text-slate-500">Lead source</span>
                 <input name="opt_in_source" value="{{ $contact->opt_in_source }}" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"></label>
+            @if ($currentWorkspace->hasCrm())
             <div class="grid grid-cols-2 gap-3">
                 <label class="block"><span class="text-xs font-medium text-slate-500">Follow-up on</span>
                     <input name="follow_up_at" type="datetime-local" value="{{ $contact->follow_up_at?->format('Y-m-d\TH:i') }}" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"></label>
                 <label class="block"><span class="text-xs font-medium text-slate-500">Reminder note</span>
                     <input name="follow_up_note" value="{{ $contact->follow_up_note }}" placeholder="Call about site visit" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"></label>
             </div>
+            @endif
             <x-btn class="w-full">Save lead</x-btn>
         </form>
 

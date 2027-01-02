@@ -38,7 +38,7 @@
         <form method="POST" action="{{ route('admin.resellers.update', $reseller) }}" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
             @csrf @method('PUT')
             <div class="font-semibold">Rental cost per customer</div>
-            @include('partials.reseller-costs', ['values' => collect(config('billing.plans'))->map(fn ($p, $k) => $reseller->cost($k))->all(), 'min' => $reseller->parent ? collect(config('billing.plans'))->map(fn ($p, $k) => $reseller->parent->cost($k))->all() : []])
+            @include('partials.reseller-costs', ['values' => collect(\App\Services\Billing\Billing::resellerPlans())->map(fn ($p, $k) => $reseller->cost($k))->all(), 'min' => $reseller->parent ? collect(\App\Services\Billing\Billing::resellerPlans())->map(fn ($p, $k) => $reseller->parent->cost($k))->all() : []])
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="can_create_resellers" value="1" class="rounded" @checked($reseller->can_create_resellers)> Can create sub-resellers</label>
             <x-btn icon="check">Save</x-btn>
         </form>

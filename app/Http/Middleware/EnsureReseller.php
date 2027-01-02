@@ -11,7 +11,7 @@ class EnsureReseller
     public function handle(Request $request, Closure $next): Response
     {
         $reseller = $request->user()?->reseller;
-        abort_unless($reseller, 404);
+        abort_unless($reseller, 404, 'Your account cannot open that page. Log out and sign in with the right account.');
         if ($reseller->isSuspended()) {
             return response()->view('suspended', ['reseller' => true], 403);
         }

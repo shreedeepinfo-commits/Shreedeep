@@ -31,6 +31,12 @@ class MessageTemplate extends Model
         return $q->where('status', 'APPROVED');
     }
 
+    /** Waiting for Meta's decision. */
+    public function scopeInReview(Builder $q): Builder
+    {
+        return $q->whereIn('status', ['PENDING', 'IN_APPEAL']);
+    }
+
     public function component(string $type): ?array
     {
         return collect($this->components)->first(fn ($c) => strtoupper($c['type'] ?? '') === $type);

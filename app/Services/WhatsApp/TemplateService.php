@@ -50,6 +50,36 @@ class TemplateService
     }
 
     /**
+     * Copy Meta's status and category onto templates the panel already has. Unlike sync() it never adds or deletes rows,
+     * so a template Meta does not list yet stays as it is.
+     */
+    public function refreshStatuses(WhatsappAccount $account): void
+    {
+        $templates = MessageTemplate::withoutGlobalScopes()->where('whatsapp_account_id', $account->id)
+            ->whereNotNull('meta_template_id')->get()->keyBy('meta_template_id');
+        $after = null;
+
+        do {
+            $page = $account->api()->get("{$account->waba_id}/message_templates", array_filter([
+                'fields' => 'id,status,category,rejected_reason', 'limit' => 100, 'after' => $after,
+            ]));
+            foreach ($page['data'] ?? [] as $t) {
+                $template = $templates->get((string) ($t['id'] ?? ''));
+                if (! $template || empty($t['status'])) {
+                    continue;
+                }
+                $template->update([
+                    'status' => $t['status'],
+                    'category' => $t['category'] ?? $template->category,
+                    'rejected_reason' => ($t['rejected_reason'] ?? 'NONE') === 'NONE' ? null : $t['rejected_reason'],
+                ]);
+            }
+
+            $after = isset($page['paging']['next']) ? ($page['paging']['cursors']['after'] ?? null) : null;
+        } while ($after);
+    }
+
+    /**
      * Submit a new template for Meta approval.
      *
      * @param  array{name:string, language:string, category:string, header?:?string, body:string, footer?:?string, body_examples?:array, header_example?:?string, buttons?:array}  $data

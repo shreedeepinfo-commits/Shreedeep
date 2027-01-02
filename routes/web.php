@@ -8,7 +8,7 @@ use App\Http\Controllers\Reseller\PanelController as ResellerPanelController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AutomationController;
 use App\Http\Controllers\CampaignController;
-use App\Http\Controllers\ComingSoonController;
+use App\Http\Controllers\CardSubscriptionController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ContactController;
@@ -22,10 +22,13 @@ use App\Http\Controllers\InboxController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\WaFormController;
 use App\Http\Controllers\WidgetController;
+use App\Http\Controllers\WhatsappSignupBridgeController;
 use App\Http\Controllers\QuickReplyController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\WaProfileController;
 use App\Http\Controllers\WhatsappAccountController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\Webhooks\PaymentWebhookController;
@@ -45,6 +48,14 @@ Route::post('/webhooks/whatsapp', [WhatsappWebhookController::class, 'receive'])
 // Payment gateway confirmations (set these URLs in the Razorpay / Cashfree dashboards).
 Route::post('/webhooks/razorpay', [PaymentWebhookController::class, 'razorpay'])->name('webhooks.razorpay');
 Route::post('/webhooks/cashfree', [PaymentWebhookController::class, 'cashfree'])->name('webhooks.cashfree');
+
+// White label: Meta Embedded Signup for reseller domains runs here on the main domain (popup with an encrypted ticket).
+Route::get('/connect/whatsapp', [WhatsappSignupBridgeController::class, 'show'])->name('whatsapp.bridge');
+Route::post('/connect/whatsapp', [WhatsappSignupBridgeController::class, 'connect'])->middleware('throttle:20,1')->name('whatsapp.bridge.connect');
+
+// Caddy on-demand TLS asks here before issuing a certificate: only our own and registered reseller domains.
+Route::get('/internal/tls-check', fn (\Illuminate\Http\Request $r) => \App\Support\Branding::servesHost((string) $r->query('domain')) ? response('ok') : response('unknown domain', 404))
+    ->middleware('throttle:120,1')->name('tls.check');
 
 // Integrations: store order webhooks and the public website chat widget.
 Route::post('/webhooks/store/{token}', StoreWebhookController::class)->middleware('throttle:120,1')->name('webhooks.store');
@@ -66,6 +77,7 @@ Route::post('/invite/{token}', [InvitationController::class, 'accept'])->middlew
 Route::middleware(['auth', 'super-admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/customers', [AdminController::class, 'customers'])->name('customers');
+    Route::post('/customers', [AdminController::class, 'storeCustomer'])->name('customers.store');
     Route::get('/customers/{workspace}', [AdminController::class, 'customer'])->name('customers.show');
     Route::post('/customers/{workspace}/plan', [AdminController::class, 'plan'])->name('customers.plan');
     Route::post('/customers/{workspace}/suspend', [AdminController::class, 'suspend'])->name('customers.suspend');
@@ -104,6 +116,7 @@ Route::middleware(['auth', 'reseller'])->prefix('reseller')->name('reseller.')->
     Route::get('/settings', [ResellerPanelController::class, 'settings'])->name('settings');
     Route::put('/settings', [ResellerPanelController::class, 'updateSettings'])->name('settings.update');
 });
+Route::post('/my-panel', \App\Http\Controllers\MyPanelController::class)->middleware('auth')->name('my-panel');
 Route::post('/admin/stop-impersonating', [AdminController::class, 'stopImpersonating'])->middleware('auth')->name('admin.impersonate.stop');
 
 Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
@@ -111,7 +124,8 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/workspaces/switch', [WorkspaceController::class, 'switch'])->name('workspaces.switch');
-    Route::get('/soon/{feature}', ComingSoonController::class)->name('soon');
+    Route::redirect('/soon/whatsapp-flows', '/whatsapp-flows'); // old address of the page
+    Route::get('/soon/subscription', fn () => redirect()->route('subscription.index')); // old address of the page
 
     Route::get('/support', [SupportController::class, 'index'])->name('support.index');
     Route::post('/support', [SupportController::class, 'store'])->middleware('throttle:10,1')->name('support.store');
@@ -126,9 +140,9 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
     Route::resource('contacts', ContactController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
     Route::post('/contacts/{contact}/lead', [ContactController::class, 'lead'])->name('contacts.lead');
     Route::post('/contacts/{contact}/notes', [ContactController::class, 'note'])->name('contacts.notes.store');
-    Route::get('/crm/pipeline', [CrmController::class, 'pipeline'])->name('crm.pipeline');
-    Route::get('/crm/follow-ups', [CrmController::class, 'followUps'])->name('crm.followups');
-    Route::post('/crm/follow-ups/{contact}/done', [CrmController::class, 'done'])->name('crm.followups.done');
+    Route::get('/crm/pipeline', [CrmController::class, 'pipeline'])->middleware('crm')->name('crm.pipeline');
+    Route::get('/crm/follow-ups', [CrmController::class, 'followUps'])->middleware('crm')->name('crm.followups');
+    Route::post('/crm/follow-ups/{contact}/done', [CrmController::class, 'done'])->middleware('crm')->name('crm.followups.done');
 
     Route::get('/inbox', [InboxController::class, 'index'])->name('inbox.index');
     Route::get('/inbox/poll', [InboxController::class, 'poll'])->name('inbox.poll');
@@ -136,6 +150,7 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
     Route::get('/quick-replies', [QuickReplyController::class, 'index'])->name('quick-replies.index');
     Route::get('/inbox/{contact}', [InboxController::class, 'index'])->name('inbox.show');
     Route::post('/inbox/{contact}', [InboxController::class, 'reply'])->name('inbox.reply');
+    Route::post('/inbox/{contact}/form', [InboxController::class, 'sendForm'])->name('inbox.form');
     Route::post('/inbox/{contact}/assign', [InboxController::class, 'assign'])->name('inbox.assign');
     Route::post('/inbox/{contact}/status', [InboxController::class, 'status'])->name('inbox.status');
     Route::post('/inbox/{contact}/tags', [InboxController::class, 'tags'])->name('inbox.tags');
@@ -150,6 +165,12 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::post('/whatsapp/{account}/test', [WhatsappAccountController::class, 'sendTest'])->name('whatsapp.test');
         Route::post('/whatsapp/{account}/refresh', [WhatsappAccountController::class, 'refresh'])->name('whatsapp.refresh');
         Route::delete('/whatsapp/{account}', [WhatsappAccountController::class, 'destroy'])->name('whatsapp.destroy');
+
+        Route::get('/whatsapp-profile', [WaProfileController::class, 'index'])->name('wa-profile.index');
+        Route::get('/whatsapp-profile/{account}', [WaProfileController::class, 'edit'])->name('wa-profile.edit');
+        Route::put('/whatsapp-profile/{account}', [WaProfileController::class, 'update'])->middleware('throttle:20,1')->name('wa-profile.update');
+        Route::post('/whatsapp-profile/{account}/name', [WaProfileController::class, 'requestName'])->middleware('throttle:10,1')->name('wa-profile.name');
+        Route::post('/whatsapp-profile/{account}/name/apply', [WaProfileController::class, 'applyName'])->middleware('throttle:5,1')->name('wa-profile.name.apply');
 
         Route::post('/contacts/import', [ContactController::class, 'import'])->name('contacts.import');
         Route::post('/contacts/paste', [ContactController::class, 'paste'])->name('contacts.paste');
@@ -177,13 +198,26 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::post('/campaigns/{campaign}/retry', [CampaignController::class, 'retry'])->name('campaigns.retry');
         Route::post('/campaigns/{campaign}/retarget', [CampaignController::class, 'retarget'])->name('campaigns.retarget');
 
+        Route::post('/flows/media', [FlowController::class, 'uploadMedia'])->middleware('throttle:30,1')->name('flows.media.store');
+        Route::get('/flows/media', [FlowController::class, 'showMedia'])->name('flows.media.show');
         Route::resource('flows', FlowController::class)->except('show');
         Route::post('/flows/{flow}/toggle', [FlowController::class, 'toggle'])->name('flows.toggle');
         Route::post('/flows/{flow}/duplicate', [FlowController::class, 'duplicate'])->name('flows.duplicate');
 
+        Route::resource('whatsapp-flows', WaFormController::class)->names('wa-forms')->parameters(['whatsapp-flows' => 'form']);
+        Route::post('/whatsapp-flows/{form}/duplicate', [WaFormController::class, 'duplicate'])->name('wa-forms.duplicate');
+        Route::post('/whatsapp-flows/{form}/refresh', [WaFormController::class, 'refresh'])->middleware('throttle:20,1')->name('wa-forms.refresh');
+        Route::post('/whatsapp-flows/{form}/stop', [WaFormController::class, 'stop'])->name('wa-forms.stop');
+        Route::get('/whatsapp-flows/{form}/export', [WaFormController::class, 'export'])->name('wa-forms.export');
+
         Route::get('/subscription', [SubscriptionController::class, 'index'])->name('subscription.index');
         Route::put('/subscription/billing', [SubscriptionController::class, 'billing'])->name('subscription.billing');
         Route::post('/subscription/checkout', [SubscriptionController::class, 'checkout'])->middleware('throttle:10,1')->name('subscription.checkout');
+        Route::get('/subscription/card', fn () => redirect()->route('subscription.index')); // typed address or reopened tab
+        Route::post('/subscription/card', [CardSubscriptionController::class, 'start'])->middleware('throttle:10,1')->name('subscription.card.start');
+        Route::post('/subscription/card/cancel', [CardSubscriptionController::class, 'cancel'])->middleware('throttle:10,1')->name('subscription.card.cancel');
+        Route::post('/subscription/refund', [CardSubscriptionController::class, 'refund'])->middleware('throttle:10,1')->name('subscription.refund');
+        Route::post('/subscription/card/{cardSubscription}/razorpay', [CardSubscriptionController::class, 'razorpayCallback'])->name('subscription.card.callback');
         Route::post('/subscription/payments/{payment}/razorpay', [SubscriptionController::class, 'razorpayCallback'])->name('subscription.razorpay.callback');
         Route::get('/subscription/payments/{payment}/cashfree', [SubscriptionController::class, 'cashfreeReturn'])->name('subscription.cashfree.return');
         Route::get('/subscription/invoices/{invoice}', [SubscriptionController::class, 'invoice'])->name('subscription.invoice');
@@ -220,3 +254,6 @@ Route::middleware(['auth', 'workspace', 'subscribed'])->group(function () {
         Route::put('/team/settings', [TeamController::class, 'settings'])->name('team.settings');
     });
 });
+
+// Unknown addresses go through the web middleware too, so a signed-in person gets a popup in the panel.
+Route::fallback(fn () => abort(404));

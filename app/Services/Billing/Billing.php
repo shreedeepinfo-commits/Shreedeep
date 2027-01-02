@@ -13,13 +13,41 @@ use Illuminate\Support\Str;
 /** Plan prices, GST, turning a paid order into plan time, and GST invoices. */
 class Billing
 {
+    /** Plans our own customers can buy now. */
+    public static function plans(): array
+    {
+        return array_filter(config('billing.plans'), fn ($p) => $p['offered'] ?? true);
+    }
+
+    /** Billing cycles our own customers can choose now. */
+    public static function cycles(): array
+    {
+        return array_filter(config('billing.cycles'), fn ($c) => $c['offered'] ?? true);
+    }
+
+    /** Plans that resellers sell. */
+    public static function resellerPlans(): array
+    {
+        return array_filter(config('billing.plans'), fn ($p) => $p['resellers'] ?? true);
+    }
+
     /** Price before GST for a plan and billing cycle, in rupees. */
     public static function price(string $plan, string $cycle): float
     {
-        $monthly = (int) config("billing.plans.{$plan}.price");
-        $c = config("billing.cycles.{$cycle}");
+        return (float) (config("billing.plans.{$plan}.totals.{$cycle}")
+            ?? round(self::perMonth($plan, $cycle) * config("billing.cycles.{$cycle}.months"), 2));
+    }
 
-        return round($monthly * $c['months'] * (100 - $c['discount']) / 100, 2);
+    /** What one month costs in a billing cycle: longer cycles are cheaper. */
+    public static function perMonth(string $plan, string $cycle): float
+    {
+        if ($total = config("billing.plans.{$plan}.totals.{$cycle}")) {
+            return $total / config("billing.cycles.{$cycle}.months");
+        }
+        $monthly = (int) config("billing.plans.{$plan}.price");
+
+        return (float) (config("billing.plans.{$plan}.rates.{$cycle}")
+            ?? $monthly * (100 - config("billing.cycles.{$cycle}.discount")) / 100);
     }
 
     public static function gst(float $amount): float
@@ -61,26 +89,36 @@ class Billing
     }
 
     /**
-     * Mark an order paid (safe to call twice: webhook + browser return), extend the plan and issue the invoice.
+     * Mark an order paid (safe to call twice: webhook + browser return), extend the plan and issue the invoice (when automatic invoices are on).
      */
-    public static function markPaid(Payment $payment, ?string $gatewayPaymentId = null, array $meta = []): Payment
+    public static function markPaid(Payment $payment, ?string $gatewayPaymentId = null, array $meta = [], ?Carbon $periodEnd = null): Payment
     {
-        return DB::transaction(function () use ($payment, $gatewayPaymentId, $meta) {
+        $paid = DB::transaction(function () use ($payment, $gatewayPaymentId, $meta, $periodEnd) {
             $payment = Payment::withoutGlobalScopes()->lockForUpdate()->find($payment->id);
-            if ($payment->status === 'paid') {
+            if (in_array($payment->status, ['paid', 'refunded'], true)) {
                 return $payment;
             }
             $workspace = Workspace::lockForUpdate()->find($payment->workspace_id);
             [$from, $to] = self::extend($workspace, $payment->plan, $payment->cycle);
+            if ($periodEnd?->isFuture()) { // card subscription: follow the gateway's billing dates exactly
+                $workspace->forceFill(['plan_ends_at' => $to = $periodEnd])->save();
+            }
 
             $payment->update([
                 'status' => 'paid', 'paid_at' => now(), 'gateway_payment_id' => $gatewayPaymentId ?? $payment->gateway_payment_id,
                 'meta' => array_merge($payment->meta ?? [], $meta),
             ]);
-            self::issueInvoice($payment, $workspace, $from, $to);
+            if (config('billing.auto_invoice')) {
+                self::issueInvoice($payment, $workspace, $from, $to);
+            }
 
             return $payment;
         });
+        if ($paid->status === 'paid' && ! $paid->card_subscription_id) {
+            app(CardBilling::class)->paidAtOnce($paid); // also on a repeated call, so a failed gateway call is tried again
+        }
+
+        return $paid;
     }
 
     public static function markFailed(Payment $payment, array $meta = []): void
@@ -124,10 +162,21 @@ class Billing
     /** Invoice numbers run per Indian financial year: INV/2026-27/00001. */
     public static function nextInvoiceNumber(Carbon $date): string
     {
+        return self::nextNumber($date, config('billing.seller.invoice_prefix'), 'number');
+    }
+
+    /** Refunded invoices get a GST credit note with its own series: CN/2026-27/00001. */
+    public static function nextCreditNoteNumber(Carbon $date): string
+    {
+        return self::nextNumber($date, 'CN', 'credit_note_number');
+    }
+
+    private static function nextNumber(Carbon $date, string $series, string $column): string
+    {
         $startYear = $date->month >= 4 ? $date->year : $date->year - 1;
         $fy = $startYear.'-'.substr((string) ($startYear + 1), -2);
-        $prefix = config('billing.seller.invoice_prefix').'/'.$fy.'/';
-        $last = Invoice::withoutGlobalScopes()->where('number', 'like', $prefix.'%')->orderByDesc('id')->value('number');
+        $prefix = $series.'/'.$fy.'/';
+        $last = Invoice::withoutGlobalScopes()->where($column, 'like', $prefix.'%')->orderByDesc($column)->value($column);
         $n = $last ? (int) Str::afterLast($last, '/') + 1 : 1;
 
         return $prefix.str_pad((string) $n, 5, '0', STR_PAD_LEFT);

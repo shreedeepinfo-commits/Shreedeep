@@ -6,6 +6,7 @@
     <div class="font-bold text-xl mt-4">{{ $payment->planName() }}</div>
     <div class="text-sm text-slate-500 mt-1">₹{{ number_format($payment->amount, 2) }} + GST ₹{{ number_format($payment->tax, 2) }}</div>
     <div class="text-3xl font-bold text-slate-900 mt-3">₹{{ number_format($payment->total, 2) }}</div>
+    @if ($days = $payment->meta['refund_days'] ?? 0)<p class="mt-3 text-sm text-emerald-700 font-semibold">Cancel within {{ $days }} days and get the full amount back.</p>@endif
     <button id="pay" class="mt-6 w-full rounded-xl px-4 py-3 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shadow-brand-600/30">Pay now</button>
     <a href="{{ route('subscription.index') }}" class="block mt-3 text-sm text-slate-500 hover:text-brand-700">Cancel</a>
     <p class="text-xs text-slate-400 mt-4">Secure payment by {{ $gateway === 'razorpay' ? 'Razorpay' : 'Cashfree' }}. UPI, cards, net banking and wallets accepted.</p>

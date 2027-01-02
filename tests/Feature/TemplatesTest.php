@@ -82,8 +82,76 @@ class TemplatesTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_pending_templates_get_metas_decision_without_a_webhook(): void
+    {
+        $make = fn ($id, $name, $status) => MessageTemplate::create([
+            'workspace_id' => $this->account->workspace_id, 'whatsapp_account_id' => $this->account->id, 'meta_template_id' => $id,
+            'name' => $name, 'language' => 'en', 'category' => 'UTILITY', 'status' => $status, 'components' => [['type' => 'BODY', 'text' => 'Hi']],
+        ]);
+        $ok = $make('1', 'ok', 'PENDING');
+        $bad = $make('2', 'bad', 'PENDING');
+        $new = $make('3', 'not_listed_yet', 'PENDING');
+        Http::fake(['*/999/message_templates*' => Http::response(['data' => [
+            ['id' => '1', 'status' => 'APPROVED', 'category' => 'MARKETING', 'rejected_reason' => 'NONE'],
+            ['id' => '2', 'status' => 'REJECTED', 'category' => 'UTILITY', 'rejected_reason' => 'INVALID_FORMAT'],
+        ]])]);
+
+        $this->artisan('templates:refresh --pending')->assertSuccessful();
+
+        $this->assertSame(['APPROVED', 'MARKETING'], [$ok->fresh()->status, $ok->fresh()->category]);
+        $this->assertSame('INVALID_FORMAT', $bad->fresh()->rejected_reason);
+        $this->assertSame('PENDING', $new->fresh()->status);
+
+        // Meta can move an approved template to another category later.
+        $ok->update(['category' => 'UTILITY']);
+        $new->delete();
+        $this->artisan('templates:refresh')->assertSuccessful();
+        $this->assertSame('MARKETING', $ok->fresh()->category);
+    }
+
+    public function test_pending_check_survives_a_bad_token_and_skips_accounts_with_nothing_pending(): void
+    {
+        Http::fake();
+        $this->artisan('templates:refresh --pending')->assertSuccessful();
+        Http::assertNothingSent();
+
+        $second = WhatsappAccount::create(['workspace_id' => $this->account->workspace_id, 'waba_id' => '888', 'phone_number_id' => '444', 'access_token' => 'tok2']);
+        foreach ([[$this->account, '1'], [$second, '2']] as [$account, $id]) {
+            MessageTemplate::create(['workspace_id' => $account->workspace_id, 'whatsapp_account_id' => $account->id, 'meta_template_id' => $id,
+                'name' => 'offer', 'language' => 'en', 'category' => 'MARKETING', 'status' => 'PENDING', 'components' => []]);
+        }
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake([
+            '*/999/message_templates*' => Http::response(['error' => ['message' => 'Token expired', 'code' => 190]], 401),
+            '*/888/message_templates*' => Http::response(['data' => [['id' => '2', 'status' => 'APPROVED']]]),
+        ]);
+        $this->artisan('templates:refresh --pending')->assertSuccessful();
+        $this->assertSame('APPROVED', MessageTemplate::withoutGlobalScopes()->where('meta_template_id', '2')->value('status'));
+    }
+
+    public function test_weak_variables_are_stopped_before_meta(): void
+    {
+        Http::fake();
+        $post = fn (array $extra) => $this->actingAs($this->user)->post('/templates', $extra + [
+            'whatsapp_account_id' => $this->account->id, 'name' => 'offer', 'language' => 'en', 'category' => 'UTILITY',
+        ]);
+        $post(['body' => 'Hi {{1}}, your order is ready'])->assertSessionHasErrors('body_examples');
+        $post(['body' => '{{1}} your order is ready', 'body_examples' => ['Ravi']])->assertSessionHasErrors('body');
+        $post(['body' => 'Hi {{1}}, order {{3}} is ready', 'body_examples' => ['Ravi', 'x', '12']])->assertSessionHasErrors('body');
+        Http::assertNothingSent();
+    }
+
     public function test_create_page_renders(): void
     {
-        $this->actingAs($this->user)->get('/templates/create')->assertOk()->assertSee('Submit to Meta for approval');
+        $this->actingAs($this->user)->get('/templates/create')->assertOk()->assertSee('Submit to Meta for approval')
+            // A default "Reply STOP" footer makes Meta classify templates as Marketing.
+            ->assertDontSee('value="Reply STOP to unsubscribe"', false);
+    }
+
+    public function test_panel_runs_on_india_time(): void
+    {
+        $this->assertSame('Asia/Kolkata', config('app.timezone'));
+        $this->assertSame('+05:30', config('database.connections.mysql.timezone'));
+        $this->assertSame('+05:30', now()->format('P'));
     }
 }

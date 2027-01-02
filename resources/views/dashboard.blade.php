@@ -35,7 +35,7 @@
         @foreach ([
             ['WhatsApp API', $account ? 'Business Profile' : 'Not connected', 'whatsapp', 'text-white'],
             ['WhatsApp Status', $connected ? 'LIVE' : ($account ? strtoupper($account->status) : 'OFFLINE'), 'pulse', $connected ? 'text-emerald-300' : 'text-red-300'],
-            ['Quality Rating', $quality ?? '—', 'shield', $qualityColor],
+            ['Quality Rating', $account?->qualityLabel() ?? '—', 'shield', $qualityColor],
             ['Messaging Limit', $account?->messaging_limit ?? '—', 'chat', 'text-white'],
             ['Profile Name', $account?->verified_name ?? '—', 'user', 'text-white'],
         ] as [$label, $value, $icon, $color])
@@ -63,7 +63,7 @@
         ['Total Messages', \App\Support\Num::indian($overview['totalMessages']), 'Sent and received, all time', 'chat', route('inbox.index'), null],
         ['Delivered', $funnel['deliveredPct'].'%', 'Of messages sent in the last 30 days', 'check', ($m ? route('campaigns.index') : route('inbox.index')), null],
         ['Active Chatbots', number_format($overview['activeChatbots']), 'Live and answering customers', 'bot', ($m ? route('flows.index') : route('inbox.index')), null],
-        ['Subscription', 'Free trial', 'Plans and billing coming soon', 'card', route('soon', 'subscription'), 'Active'],
+        ['Subscription', $currentWorkspace->planName(), 'Your plan and billing', 'card', ($m ? route('subscription.index') : route('dashboard')), null],
     ] as [$label, $value, $sub, $icon, $href, $badge])
         <a href="{{ $href }}" class="group bg-white rounded-2xl shadow-sm border border-slate-200 p-5 hover:border-brand-300 hover:shadow-md transition">
             <div class="flex items-start justify-between">

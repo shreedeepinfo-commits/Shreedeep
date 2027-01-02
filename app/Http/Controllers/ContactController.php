@@ -77,6 +77,9 @@ class ContactController extends Controller
             'follow_up_note' => ['sometimes', 'nullable', 'string', 'max:255'],
             'opt_in_source' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
+        if (! app(CurrentWorkspace::class)->get()->hasCrm()) {
+            $data = array_intersect_key($data, array_flip(['assigned_user_id', 'opt_in_source']));
+        }
 
         $before = $contact->lead_status;
         $contact->update($data);

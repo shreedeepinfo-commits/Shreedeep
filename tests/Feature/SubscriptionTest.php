@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 class SubscriptionTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, \Tests\Concerns\SellsMonthlyPlans;
 
     private User $user;
 
@@ -23,6 +23,8 @@ class SubscriptionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->sellMonthlyPlans();
+        config(['billing.plans.starter.price' => 999, 'billing.plans.growth.price' => 2499, 'billing.plans.pro.price' => 4999, 'billing.plans.growth.rates' => [], 'billing.plans.starter.rates' => []]); // fixed here so real price changes do not break the sums
         config([
             'billing.seller.state' => 'Rajasthan',
             'billing.razorpay' => ['key_id' => 'rzp_test_x', 'key_secret' => 'rzsecret', 'webhook_secret' => 'whsecret'],
@@ -38,7 +40,7 @@ class SubscriptionTest extends TestCase
     {
         $this->assertTrue($this->ws->onTrial());
         $this->assertSame('Free trial', $this->ws->planName());
-        $this->assertSame(5, $this->ws->limit('members'));
+        $this->assertSame(2, $this->ws->limit('members'));
         $this->get('/subscription')->assertOk()->assertSee('Free trial')->assertSee('Growth')->assertSee('₹2,499');
     }
 
@@ -49,6 +51,16 @@ class SubscriptionTest extends TestCase
         $this->assertSame(179.82, Billing::gst(999));
         $this->assertSame('INV/2026-27/00001', Billing::nextInvoiceNumber(\Illuminate\Support\Carbon::parse('2027-01-10')));
         $this->assertSame('INV/2025-26/00001', Billing::nextInvoiceNumber(\Illuminate\Support\Carbon::parse('2026-03-31')));
+    }
+
+    public function test_no_invoice_is_made_when_the_owner_makes_them_by_hand(): void
+    {
+        config(['billing.auto_invoice' => false]);
+        $this->post('/subscription/checkout', ['plan' => 'starter', 'cycle' => 'monthly', 'gateway' => 'test'])->assertRedirect('/subscription');
+
+        $this->assertTrue($this->ws->fresh()->hasActivePlan());
+        $this->assertSame(0, Invoice::count());
+        $this->get('/subscription')->assertOk()->assertSee('1,178.82')->assertDontSee('Payments & invoices');
     }
 
     public function test_test_payment_activates_plan_and_issues_intra_state_invoice(): void

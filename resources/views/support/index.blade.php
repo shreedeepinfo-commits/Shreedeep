@@ -18,8 +18,8 @@
             ['Can I upload contacts from Excel?', 'Yes. Contacts → Import accepts .xlsx and .csv. You can also paste numbers directly when creating a campaign.'],
         ],
         'Plan & billing' => [
-            ['How does the free trial work?', 'Every new account gets a free trial with Growth plan features. Choose a plan any time from Subscription; your trial days are not lost when you switch.'],
-            ['Will I get a GST invoice?', 'Yes. Every payment creates a GST invoice. Add your GSTIN in Subscription → Billing details to claim input tax credit.'],
+            ['How do I start?', 'Open Subscription, choose a plan for 6 months, 1 year or 2 years, and pay by card, UPI or net banking. Your panel starts right after the payment.'],
+            ['Will I get a GST invoice?', (config('billing.auto_invoice') ? 'Yes. Every payment creates a GST invoice.' : 'Yes. We send you a GST invoice after your payment.').' Add your GSTIN in Subscription → Billing details to claim input tax credit.'],
             ['What happens when my plan ends?', 'You can still see everything, but sending and changes are paused until you renew. Nothing is deleted.'],
         ],
     ];

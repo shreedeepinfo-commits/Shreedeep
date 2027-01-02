@@ -10,7 +10,7 @@ class Payment extends Model
 {
     use BelongsToWorkspace;
 
-    protected $fillable = ['workspace_id', 'user_id', 'gateway', 'plan', 'cycle', 'amount', 'tax', 'total', 'status', 'order_id', 'gateway_payment_id', 'paid_at', 'meta'];
+    protected $fillable = ['workspace_id', 'user_id', 'gateway', 'plan', 'cycle', 'amount', 'tax', 'total', 'status', 'order_id', 'gateway_payment_id', 'paid_at', 'meta', 'card_subscription_id'];
 
     protected function casts(): array
     {
@@ -25,6 +25,15 @@ class Payment extends Model
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);
+    }
+
+    /** Last moment for a full refund, or null when this payment has no money-back offer. */
+    public function refundableUntil(): ?\Illuminate\Support\Carbon
+    {
+        $days = (int) ($this->meta['refund_days'] ?? 0);
+        $until = $this->status === 'paid' && $days > 0 ? $this->paid_at->copy()->addDays($days) : null;
+
+        return $until?->isFuture() ? $until : null;
     }
 
     public function planName(): string

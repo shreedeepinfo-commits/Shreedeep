@@ -67,6 +67,16 @@
 
             <div id="composerWrap" class="border-t border-slate-200 p-3 {{ $left > 0 ? '' : 'hidden' }}">
                 <div id="qrMenu" class="hidden mb-2 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"></div>
+                <div id="formMenu" class="hidden mb-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                    <div class="px-3 py-2 text-xs font-semibold text-slate-500 border-b border-slate-100">Send a form (WhatsApp Flow)</div>
+                    @forelse ($forms as $f)
+                        <button type="button" data-form-id="{{ $f->id }}" class="block w-full text-left px-3 py-2 hover:bg-brand-50 text-sm border-b border-slate-100 disabled:opacity-50">
+                            <span class="font-semibold text-brand-700">{{ $f->name }}</span> <span class="text-slate-500">{{ Str::limit($f->message, 80) }}</span>
+                        </button>
+                    @empty
+                        <div class="px-3 py-3 text-sm text-slate-500">No live form for this number yet. @if ($isManager ?? false)<a href="{{ route('wa-forms.index') }}" class="font-semibold text-brand-700 underline">Create a form</a>@endif</div>
+                    @endforelse
+                </div>
                 <div id="filePreview" class="hidden mb-2 items-center gap-2 text-sm bg-brand-50 text-brand-800 rounded-xl px-3 py-2">
                     <x-icon name="document" class="w-4 h-4" /> <span class="flex-1 truncate" id="fileName"></span>
                     <button type="button" id="fileClear" class="text-brand-700 font-bold px-1">×</button>
@@ -78,6 +88,7 @@
                         <input type="file" name="file" id="fileInput" class="hidden" accept="image/jpeg,image/png,video/mp4,video/3gpp,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv">
                     </label>
                     <button type="button" id="qrBtn" class="p-2.5 rounded-xl hover:bg-slate-100 text-slate-500" title="Quick replies (type /)"><x-icon name="bolt" class="w-5 h-5" /></button>
+                    <button type="button" id="formBtn" class="p-2.5 rounded-xl hover:bg-slate-100 text-slate-500" title="Send a form (WhatsApp Flow)"><x-icon name="form" class="w-5 h-5" /></button>
                     <textarea name="body" id="bodyInput" rows="1" placeholder="Type a reply… ( / for quick replies )" class="flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-brand-400 outline-none max-h-40"></textarea>
                     <button class="inline-flex items-center gap-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 text-sm font-semibold"><x-icon name="send" class="w-4 h-4" /> Send</button>
                 </form>
@@ -229,6 +240,28 @@
         m ? showMenu(m[1].toLowerCase()) : menu.classList.add('hidden');
     });
     document.getElementById('qrBtn')?.addEventListener('click', () => menu.classList.contains('hidden') ? showMenu('') : menu.classList.add('hidden'));
+
+    // Send a form with one tap
+    const formMenu = document.getElementById('formMenu');
+    document.getElementById('formBtn')?.addEventListener('click', () => { menu.classList.add('hidden'); formMenu.classList.toggle('hidden'); });
+    formMenu?.querySelectorAll('[data-form-id]').forEach(b => b.addEventListener('click', async () => {
+        const buttons = formMenu.querySelectorAll('button');
+        const sendError = document.getElementById('sendError');
+        buttons.forEach(x => x.disabled = true); sendError.classList.add('hidden');
+        try {
+            const data = new FormData();
+            data.set('_token', form.querySelector('[name=_token]').value);
+            data.set('form_id', b.dataset.formId);
+            const res = await fetch(@json($contact ? route('inbox.form', $contact) : ''), { method: 'POST', body: data, headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message || 'Could not send');
+            if (!thread.querySelector('[data-id="' + json.id + '"]')) thread.insertAdjacentHTML('beforeend', json.html);
+            state.lastId = Math.max(state.lastId, json.id);
+            formMenu.classList.add('hidden');
+            scrollDown();
+        } catch (x) { sendError.textContent = x.message; sendError.classList.remove('hidden'); }
+        buttons.forEach(x => x.disabled = false);
+    }));
 
     // Attachment preview
     const fileInput = document.getElementById('fileInput');
