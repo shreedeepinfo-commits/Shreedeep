@@ -16,7 +16,7 @@ class SetCurrentWorkspace
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        if ($user?->is_super_admin && ! $user->workspaces()->exists()) {
+        if ($user?->isSuperAdmin() && ! $user->workspaces()->exists()) {
             return redirect()->route('admin.dashboard'); // the platform owner uses the admin panel until they open their own WhatsApp panel
         }
         if ($user?->reseller_id && ! $user->workspaces()->exists()) {

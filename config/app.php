@@ -65,6 +65,9 @@ return [
     |
     */
 
+    // Only this login can open the Super Admin panel (see User::isSuperAdmin).
+    'super_admin_email' => env('SUPER_ADMIN_EMAIL'),
+
     'timezone' => env('APP_TIMEZONE', 'Asia/Kolkata'),
 
     /*

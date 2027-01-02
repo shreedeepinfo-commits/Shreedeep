@@ -27,6 +27,20 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * The platform owner. Besides the is_super_admin flag, the login email must be
+     * SUPER_ADMIN_EMAIL (when set), so a client or user account can never open the admin panel.
+     */
+    public function isSuperAdmin(): bool
+    {
+        if (! $this->is_super_admin) {
+            return false;
+        }
+        $only = strtolower(trim((string) config('app.super_admin_email')));
+
+        return $only === '' || strtolower((string) $this->email) === $only;
+    }
+
     /** The reseller account this login manages, if any. */
     public function reseller(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {

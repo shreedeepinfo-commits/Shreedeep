@@ -30,7 +30,7 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
         Gate::define('viewHorizon', function ($user = null) {
             $admins = array_filter(array_map('trim', explode(',', (string) env('HORIZON_ADMIN_EMAILS', ''))));
 
-            return $user && in_array($user->email, $admins, true);
+            return $user && ($user->isSuperAdmin() || in_array($user->email, $admins, true));
         });
     }
 }

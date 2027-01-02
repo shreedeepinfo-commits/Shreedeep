@@ -171,12 +171,12 @@ class AdminController extends Controller
     public function stopImpersonating(Request $request)
     {
         $back = User::find($request->session()->pull('impersonator_id'));
-        abort_unless($back?->is_super_admin || $back?->reseller_id, 403);
+        abort_unless($back?->isSuperAdmin() || $back?->reseller_id, 403);
 
         Auth::login($back);
         $request->session()->regenerate();
 
-        return $back->is_super_admin
+        return $back->isSuperAdmin()
             ? redirect()->route('admin.customers')->with('status', 'Back in the super admin panel.')
             : redirect()->route('reseller.customers')->with('status', 'Back in your reseller panel.');
     }

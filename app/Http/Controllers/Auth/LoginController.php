@@ -39,7 +39,7 @@ class LoginController extends Controller
         $request->session()->regenerate();
 
         return redirect()->intended(route(match (true) {
-            (bool) Auth::user()->is_super_admin => 'admin.dashboard',
+            Auth::user()->isSuperAdmin() => 'admin.dashboard',
             Auth::user()->reseller_id !== null => 'reseller.dashboard',
             default => 'dashboard',
         }));

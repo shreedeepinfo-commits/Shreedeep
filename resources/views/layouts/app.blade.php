@@ -83,7 +83,7 @@
                 <span class="block text-brand-300">{{ $metaConnected ? $topBar['account']->display_phone_number : 'Connect your number' }}</span>
             </span>
         </a>
-        @if (auth()->user()->is_super_admin)
+        @if (auth()->user()->isSuperAdmin())
             <a href="{{ route('admin.dashboard') }}" class="mx-3 mt-3 flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600"><x-icon name="crown" /> Super Admin panel</a>
         @elseif (auth()->user()->reseller_id)
             <a href="{{ route('reseller.dashboard') }}" class="mx-3 mt-3 flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600"><x-icon name="team" /> Partner panel</a>

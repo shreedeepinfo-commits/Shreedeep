@@ -61,7 +61,7 @@ class Branding
         if (! $reseller && $base !== '' && str_ends_with($host, '.'.$base)) {
             $reseller = Reseller::where('slug', substr($host, 0, -strlen('.'.$base)))->first();
         }
-        if (! $reseller && $user && ! $user->is_super_admin) {
+        if (! $reseller && $user && ! $user->isSuperAdmin()) {
             $reseller = $user->reseller ?? $user->currentWorkspace?->reseller;
         }
 
